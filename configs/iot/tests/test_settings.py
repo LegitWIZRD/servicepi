@@ -69,3 +69,11 @@ def test_export_requires_configured_token(tmp_path, monkeypatch):
     assert c2.get('/api/settings/export').status_code == 401
     r = c2.get('/api/settings/export', headers={'Authorization': 'Bearer s3cret'})
     assert r.status_code == 200
+
+
+def test_pihole_dns_rejects_malformed_and_pathological(tmp_path, monkeypatch):
+    c, _ = _client(tmp_path, monkeypatch)
+    assert c.put('/api/settings', json={'PIHOLE_DNS': '1.1.1.1;;1.0.0.1'}).status_code == 400
+    assert c.put('/api/settings', json={'PIHOLE_DNS': 'not-an-ip'}).status_code == 400
+    # Pathological input that backtracked the old nested-quantifier regex.
+    assert c.put('/api/settings', json={'PIHOLE_DNS': '.;' * 2000 + '!'}).status_code == 400
