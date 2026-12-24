@@ -26,13 +26,13 @@ code{background:var(--bg);padding:1px 5px;border-radius:5px}
 </head>
 <body>
 <div class="container">
-<div class="top"><h1>Settings</h1><a class="back" href="/">Back to dashboard</a></div>
-<p>Change the settings that used to live only in <code>.env</code> and <code>docker-compose.yml</code>. <strong>Runtime</strong> settings apply on the next IoT restart. <strong>Restart</strong> settings are saved here first, then applied to <code>.env</code> on the host with <code>scripts/apply-settings.sh</code> - the dashboard never writes <code>.env</code> directly. Passwords are write-only: they are never shown back.</p>
-<div class="notice">If <code>ADMIN_TOKEN</code> is set, saving requires it. Enter it below (kept only in this tab's session storage).</div>
+<div class="top"><h1>⚙️ Settings</h1><a class="back" href="/">← Back to dashboard</a></div>
+<p>Change the settings that used to live only in <code>.env</code> and <code>docker-compose.yml</code>. <strong>Runtime</strong> settings apply on the next IoT restart. <strong>Restart</strong> settings are saved here first, then applied to <code>.env</code> on the host with <code>scripts/apply-settings.sh</code> — the dashboard never writes <code>.env</code> directly. Passwords are write-only: they are never shown back.</p>
+<div class="notice">🔐 If <code>ADMIN_TOKEN</code> is set, saving requires it. Enter it below (kept only in this tab's session storage).</div>
 <label>Admin token (optional)<input id="adminToken" type="password" autocomplete="off" placeholder="Only needed when ADMIN_TOKEN is configured"></label>
 <div id="status" class="status" role="status"></div>
 <form id="settingsForm"></form>
-<div class="actions"><button class="primary" type="submit" form="settingsForm">Save settings</button><button type="button" id="exportBtn">Export .env update</button><button type="button" onclick="location.reload()">Reload</button></div>
+<div class="actions"><button class="primary" type="submit" form="settingsForm">💾 Save settings</button><button type="button" id="exportBtn">⬇ Export .env update</button><button type="button" onclick="location.reload()">↻ Reload</button></div>
 <p id="applyHint"></p>
 </div>
 <script>
@@ -42,12 +42,12 @@ function headers(){const t=document.getElementById('adminToken').value.trim();re
 function esc(v){return String(v??'').replace(/&/g,'&amp;').replace(/"/g,'&quot;');}
 function fieldHTML(k,s){
   let input;
-  if(s.type==='select'){input='<select data-key="'+k+'">'+s.choices.map(c=>'<option value="'+esc(c)+'"'+(String(c)===String(s.value)?' selected':'')+'>'+(c===''?'(none)':esc(c))+'</option>').join('')+'</select>';}
+  if(s.type==='select'){input='<select data-key="'+k+'">'+s.choices.map(c=>'<option value="'+esc(c)+'"'+(String(c)===String(s.value)?' selected':'')+'>'+(c===''?— (none)':esc(c))+'</option>').join('')+'</select>';}
   else if(s.type==='bool'){input='<select data-key="'+k+'"><option value="true"'+(s.value===true?' selected':'')+'>Yes</option><option value="false"'+(s.value===false?' selected':'')+'>No</option></select>';}
-  else if(s.type==='secret'){input='<div class="row"><input type="password" data-key="'+k+'" autocomplete="new-password" placeholder="'+(s.is_set?'Set - leave blank to keep current':'Not set')+'"><button type="button" data-generate="'+k+'">Generate</button></div>';}
+  else if(s.type==='secret'){input='<div class="row"><input type="password" data-key="'+k+'" autocomplete="new-password" placeholder="'+(s.is_set?'Set — leave blank to keep current':'Not set')+'"><button type="button" data-generate="'+k+'">Generate</button></div>';}
   else{input='<input data-key="'+k+'" type="'+(s.type==='int'?'number':'text')+'" value="'+esc(s.value)+'"'+(s.type==='int'?' min="0" step="1"':'')+'>';}
-  const eff=s.effect==='restart'?'<span class="effect restart">restart - staged</span>':'<span class="effect">runtime</span>';
-  return '<div class="field"><label>'+esc(s.label)+eff+'</label>'+input+(s.help?'<small>'+esc(s.help)+'</small>':'')+'<small><code>'+esc(s.env)+'</code> - current source: '+esc(s.source)+'</small></div>';
+  const eff=s.effect==='restart'?'<span class="effect restart">restart — staged</span>':'<span class="effect">runtime</span>';
+  return '<div class="field"><label>'+esc(s.label)+eff+'</label>'+input+(s.help?'<small>'+esc(s.help)+'</small>':'')+'<small><code>'+esc(s.env)+'</code> · current source: '+esc(s.source)+'</small></div>';
 }
 async function load(){
   const r=await fetch('/api/settings',{headers:{'Accept':'application/json','Cache-Control':'no-cache'}});
@@ -68,7 +68,7 @@ form.addEventListener('submit',async e=>{
 });
 document.getElementById('exportBtn').addEventListener('click',async()=>{
   try{const r=await fetch('/api/settings/export',{headers:headers()});if(!r.ok) throw new Error('Export needs a configured ADMIN_TOKEN (HTTP '+r.status+').');
-  const blob=await r.blob();const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='servicepi.env.update';a.click();URL.revokeObjectURL(a.href);show('Exported .env update. Keep this file private - it contains secrets.',true);}
+  const blob=await r.blob();const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='servicepi.env.update';a.click();URL.revokeObjectURL(a.href);show('Exported .env update. Keep this file private — it contains secrets.',true);}
   catch(err){show('Export failed: '+err.message,false);}
 });
 const saved=sessionStorage.getItem('servicepi_admin_token');if(saved) document.getElementById('adminToken').value=saved;
