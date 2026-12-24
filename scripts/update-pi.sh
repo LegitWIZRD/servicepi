@@ -11,6 +11,24 @@ INSTALL_DIR="/opt/servicepi"
 LOG_FILE="/var/log/servicepi-update.log"
 BACKUP_DIR="/opt/servicepi-backups"
 
+# Prefer `docker compose` (v2); fall back to the legacy binary.
+if docker compose version >/dev/null 2>&1; then
+    COMPOSE_CMD=(docker compose)
+else
+    COMPOSE_CMD=(docker-compose)
+fi
+
+# Base compose file plus the Pi-hole DNS override when enabled. The
+# override is tracked, so it survives updates; never hand-edit ports in
+# docker-compose.yml instead (see scripts/enable-pihole-dns.sh).
+compose_files() {
+    if [ -f "$INSTALL_DIR/docker-compose.pihole-dns.yml" ]; then
+        echo "-f docker-compose.yml -f docker-compose.pihole-dns.yml"
+    else
+        echo "-f docker-compose.yml"
+    fi
+}
+
 # Colors for output
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -66,7 +84,14 @@ update_repo() {
     if [ -d "$INSTALL_DIR/.git" ]; then
         cd "$INSTALL_DIR"
         git fetch origin
-        git reset --hard origin/main
+        # Preserve local edits (e.g. compose tweaks) instead of destroying
+        # them with reset --hard, which is what used to silently reset
+        # Pi-hole ports on every update.
+        git stash push -m "servicepi-update-$(date +%Y%m%d-%H%M%S)" --include-untracked || true
+        git pull --ff-only origin main || error_exit "git pull --ff-only failed; local history diverged. Resolve manually, then re-run."
+        if ! git stash pop; then
+            warning "Stash pop conflicted; local changes are preserved in 'git stash list'. Upstream version is live."
+        fi
         success "Repository updated successfully"
     else
         log "Cloning repository for first time..."
@@ -85,7 +110,6 @@ update_containers() {
     # Clean up any corrupted or dangling images first
     log "Cleaning up Docker cache to prevent corrupted layer issues..."
     docker builder prune -f || true
-    docker image prune -f || true
     
     # Pull latest images with retry logic
     log "Pulling latest Docker images..."
@@ -94,15 +118,13 @@ update_containers() {
     local pull_success=false
     
     while [ $retry_count -lt $max_retries ]; do
-        if docker-compose pull; then
+        if "${COMPOSE_CMD[@]}" $(compose_files) pull; then
             pull_success=true
             break
         else
             retry_count=$((retry_count + 1))
             if [ $retry_count -lt $max_retries ]; then
-                warning "Docker pull failed (attempt $retry_count/$max_retries), cleaning cache and retrying..."
-                # Clean up potentially corrupted layers
-                docker system prune -f || true
+                warning "Docker pull failed (attempt $retry_count/$max_retries), retrying..."
                 sleep 5
             else
                 error_exit "Failed to pull Docker images after $max_retries attempts. Please check your internet connection and Docker setup."
@@ -116,14 +138,14 @@ update_containers() {
     
     # Stop and recreate containers with new configurations
     log "Stopping existing containers..."
-    docker-compose down
+    "${COMPOSE_CMD[@]}" $(compose_files) down
     
     log "Starting updated containers..."
-    docker-compose up -d
+    "${COMPOSE_CMD[@]}" $(compose_files) up -d
     
     # Clean up old images
     log "Cleaning up unused Docker images..."
-    docker image prune -f
+    docker image prune -f --filter dangling=true
     
     success "Docker containers updated successfully"
 }
@@ -134,16 +156,17 @@ check_health() {
     
     cd "$INSTALL_DIR"
     
-    # Wait a bit for containers to start
-    sleep 10
-    
-    # Check if all services are running
-    if docker-compose ps | grep -q "Exit"; then
-        warning "Some containers may have failed to start"
-        docker-compose ps
-    else
-        success "All containers are running"
-    fi
+    # Poll the dashboard health endpoint instead of grepping ps output
+    # (format differs between docker-compose v1 and v2).
+    for _ in $(seq 1 30); do
+        if curl -fs -o /dev/null http://localhost/health; then
+            success "Dashboard health check passed"
+            return 0
+        fi
+        sleep 2
+    done
+    warning "Dashboard did not become healthy within 60s"
+    "${COMPOSE_CMD[@]}" $(compose_files) ps
 }
 
 # Main update process
