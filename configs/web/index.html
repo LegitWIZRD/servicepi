@@ -595,12 +595,13 @@
                 <button class="action-button secondary" onclick="refreshStatus()">
                     📡 Refresh Status
                 </button>
+                <a href="/settings.html" class="action-button secondary">⚙️ Settings</a>
                 <a href="https://github.com/LegitWIZRD/servicepi" target="_blank" class="action-button secondary">
                     📦 GitHub Repository
                 </a>
             </div>
             <div class="status-bar">
-                <span>Last checked: <span id="lastChecked">—</span></span>
+                <span>Last checked: <span id="lastChecked">—</span></span> <span id="statusApiNote"></span>
                 <button onclick="refreshStatus()" title="Refresh service statuses">↻ Refresh</button>
             </div>
         </div>
@@ -750,6 +751,7 @@
                 <div class="api-endpoint">GET /api/system/info</div>
                 <div class="api-endpoint">POST /api/system/communicate</div>
                 <div class="api-endpoint">GET /api/services/status</div>
+                <div class="api-endpoint">GET/PUT /api/settings</div>
             </div>
         </div>
         
@@ -1023,37 +1025,51 @@
             });
         }
         
+        // Latest fetch wins: an older overlapping poll must not overwrite
+        // newer results (or flip fresh badges to Unknown on a stale failure).
+        let statusFetchSeq = 0;
+        let hasStatusSuccess = false;
+        function markStatusApiStale() {
+            const note = document.getElementById('statusApiNote');
+            if (note) note.textContent = '(status API unreachable — showing last known state)';
+            document.getElementById('lastChecked').textContent = 'stale · ' + new Date().toLocaleTimeString();
+        }
         async function fetchServiceStatus() {
+            const seq = ++statusFetchSeq;
             const controller = new AbortController();
             const timeoutId = setTimeout(() => controller.abort(), 10000);
             try {
                 const resp = await fetch('/api/services/status', {
                     method: 'GET',
-                    headers: { 'Accept': 'application/json' },
-                    signal: controller.signal
+                    headers: { 'Accept': 'application/json', 'Cache-Control': 'no-cache' },
+                    signal: controller.signal,
+                    cache: 'no-store'
                 });
                 clearTimeout(timeoutId);
+                if (seq !== statusFetchSeq) return;
                 if (!resp.ok) {
-                    setCheckingToUnknown();
+                    if (hasStatusSuccess) markStatusApiStale(); else setCheckingToUnknown();
                     return;
                 }
                 const data = await resp.json();
-                if (data.services) {
-                    Object.entries(data.services).forEach(([id, info]) => {
-                        applyServiceResult(id, info);
-                    });
-                }
-                document.getElementById('lastChecked').textContent =
-                    new Date().toLocaleTimeString();
+                if (seq !== statusFetchSeq || !data.services) return;
+                hasStatusSuccess = true;
+                const note = document.getElementById('statusApiNote');
+                if (note) note.textContent = '';
+                Object.entries(data.services).forEach(([id, info]) => applyServiceResult(id, info));
+                document.getElementById('lastChecked').textContent = new Date().toLocaleTimeString();
             } catch (err) {
                 clearTimeout(timeoutId);
+                if (seq !== statusFetchSeq) return;
                 console.warn('Status fetch failed:', err);
-                setCheckingToUnknown();
+                if (hasStatusSuccess) markStatusApiStale(); else setCheckingToUnknown();
             }
         }
         
         function refreshStatus() {
-            setAllChecking();
+            // Keep last-known badges on manual refresh once we have data;
+            // only the very first load shows the Checking state.
+            if (!hasStatusSuccess) setAllChecking();
             fetchServiceStatus();
         }
         
@@ -1073,7 +1089,7 @@
             const statusDiv = document.getElementById('updateStatus');
             const confirmBtn = document.getElementById('confirmUpdateBtn');
             
-            let adminToken = localStorage.getItem('servicepi_admin_token');
+            let adminToken = sessionStorage.getItem('servicepi_admin_token');
             if (!adminToken) {
                 adminToken = prompt('Enter admin token to authorize system update:');
                 if (!adminToken) {
@@ -1082,7 +1098,7 @@
                     statusDiv.textContent = '❌ Admin token required for system updates.';
                     return;
                 }
-                localStorage.setItem('servicepi_admin_token', adminToken);
+                sessionStorage.setItem('servicepi_admin_token', adminToken);
             }
             
             buildModalTable();
@@ -1115,7 +1131,7 @@
                 clearTimeout(updateTimeoutId);
                 
                 if (response.status === 401) {
-                    localStorage.removeItem('servicepi_admin_token');
+                    sessionStorage.removeItem('servicepi_admin_token');
                     statusDiv.className = 'status-message error';
                     statusDiv.textContent = '❌ Invalid admin token. Please try again.';
                     confirmBtn.disabled = false;
@@ -1129,6 +1145,8 @@
                     const data = await response.json();
                     statusDiv.className = 'status-message success';
                     statusDiv.textContent = '✅ ' + (data.message || 'Update request accepted. Monitoring service status…');
+                    if (data.note) statusDiv.textContent += ' ' + data.note;
+                    confirmBtn.disabled = false;
                     setTimeout(() => {
                         stopStatusPolling();
                         startStatusPolling(NORMAL_POLL_MS);

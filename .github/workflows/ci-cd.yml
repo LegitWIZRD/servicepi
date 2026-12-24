@@ -48,6 +48,9 @@ jobs:
         WORDPRESS_DB_PASSWORD=test_password_for_ci_validation_only
         WORDPRESS_DB_NAME=wordpress
         WORDPRESS_DB_ROOT_PASSWORD=test_root_password_for_ci_validation_only
+        PIHOLE_PASSWORD=test_pihole_password_ci_only
+        SEARXNG_SECRET_KEY=test_searxng_secret_ci_only
+        OPENWEBUI_SECRET_KEY=test_openwebui_secret_ci_only
         WORDPRESS_TABLE_PREFIX=wp_
         EOF
         
@@ -96,6 +99,11 @@ jobs:
         # Validate shell scripts
         find scripts/ -name "*.sh" -exec shellcheck {} \;
         
+    - name: Test IoT API status and update auth
+      run: |
+        python -m pip install -q -r configs/iot/requirements.txt pytest
+        python -m pytest configs/iot/tests -q
+
     - name: Check configuration files
       run: |
         # Basic validation of config files
@@ -179,6 +187,9 @@ jobs:
         WORDPRESS_DB_PASSWORD=test_password_for_ci_validation_only
         WORDPRESS_DB_NAME=wordpress
         WORDPRESS_DB_ROOT_PASSWORD=test_root_password_for_ci_validation_only
+        PIHOLE_PASSWORD=test_pihole_password_ci_only
+        SEARXNG_SECRET_KEY=test_searxng_secret_ci_only
+        OPENWEBUI_SECRET_KEY=test_openwebui_secret_ci_only
         WORDPRESS_TABLE_PREFIX=wp_
         EOF
         
@@ -308,6 +319,9 @@ jobs:
           exit 1
         }
         
+        # Dashboard status path through the port-80 proxy (regression: badges stayed Unknown)
+        test_http_endpoint "http://localhost/api/services/status" "Dashboard status via proxy" 15 4
+
         # Test inter-service communication
         echo "Testing inter-service communication"
         for i in $(seq 1 15); do

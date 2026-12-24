@@ -1,0 +1,15 @@
+# Pi-hole DNS publishing (port 53) as a separate override file.
+#
+# Why separate: scripts/update-pi.sh pulls upstream and must never
+# silently drop a hand-uncommented ports block from docker-compose.yml.
+# This file is tracked, so it survives updates, and update-pi.sh applies
+# it automatically whenever it is present (see scripts/enable-pihole-dns.sh).
+# Compose merges ports sequences from base + override, so the admin
+# interface stays on the nginx-proxy :8053 path from docker-compose.yml.
+#
+# Enable once with: sudo scripts/enable-pihole-dns.sh
+services:
+  pihole:
+    ports:
+      - "53:53/tcp"   # DNS TCP
+      - "53:53/udp"   # DNS UDP

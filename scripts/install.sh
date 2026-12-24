@@ -132,6 +132,7 @@ EOF
 # Enable services
 systemctl daemon-reload
 systemctl enable servicepi-update.service
+systemctl enable servicepi-update.timer
 
 # Configure firewall
 log "Configuring firewall..."

@@ -10,11 +10,18 @@ import secrets
 import configparser
 import concurrent.futures
 from datetime import datetime
+from pathlib import Path
 from flask import Flask, jsonify, request
 from flask_wtf.csrf import CSRFProtect
 from flask_cors import CORS
 import requests
 import traceback
+try:
+    import settings_store as _settings_store
+except ImportError:
+    import importlib.util as _ilu
+    _spec = _ilu.spec_from_file_location('settings_store', Path(__file__).resolve().with_name('settings_store.py'))
+    _settings_store = _ilu.module_from_spec(_spec); _spec.loader.exec_module(_settings_store)
 app = Flask(__name__)
 
 # Configure CSRF protection
@@ -33,14 +40,14 @@ csrf = CSRFProtect(app)
 # works without additional configuration.  Set the CORS_ORIGINS environment
 # variable to a comma-separated list of explicit origins for tighter security
 # (e.g. "http://raspberrypi.local,http://192.168.1.100").
-_cors_origins_env = os.getenv('CORS_ORIGINS', '*')
+_cors_origins_env = os.getenv('CORS_ORIGINS', 'http://localhost,http://localhost:80,http://127.0.0.1,http://127.0.0.1:80')
 allowed_origins = _cors_origins_env if _cors_origins_env == '*' else _cors_origins_env.split(',')
 CORS(app, resources={
     r"/api/*": {
         "origins": allowed_origins,
         "methods": ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
         "allow_headers": ["Content-Type", "Authorization", "X-Requested-With"],
-        "supports_credentials": True
+        "supports_credentials": allowed_origins != '*'
     }
 })
 
@@ -51,6 +58,22 @@ config.read('/app/config/config.ini')
 # Service configuration
 API_PORT = int(os.getenv('API_PORT', config.get('network', 'api_port', fallback='8080')))
 SERVICE_NAME = config.get('general', 'service_name', fallback='ServicePi IoT')
+LOG_LEVEL = 'info'
+UPDATE_INTERVAL = 30
+SENSOR_PINS = {'temperature_pin': 4, 'humidity_pin': 17, 'motion_pin': 18}
+try:
+    _stored = _settings_store.load()
+    if _stored.get('service_name'):
+        SERVICE_NAME = _stored['service_name']
+    if _stored.get('log_level') in ('debug', 'info', 'warning', 'error'):
+        LOG_LEVEL = _stored['log_level']
+    if isinstance(_stored.get('update_interval'), int):
+        UPDATE_INTERVAL = _stored['update_interval']
+    for _pin in SENSOR_PINS:
+        if isinstance(_stored.get(_pin), int):
+            SENSOR_PINS[_pin] = _stored[_pin]
+except Exception:
+    app.logger.exception('Ignoring unreadable settings.json')
 
 # In-memory storage for demo (replace with database in production)
 sensor_data = []
@@ -59,6 +82,19 @@ device_status = {
     'humidity_sensor': {'status': 'online', 'last_reading': 65.2, 'unit': '%'},
     'motion_sensor': {'status': 'online', 'last_reading': False, 'unit': 'boolean'}
 }
+
+def _require_write_auth():
+    """Mutating endpoints: require ADMIN_TOKEN when one is configured.
+    If ADMIN_TOKEN is unset, writes stay open for local/LAN demo use;
+    set ADMIN_TOKEN to close them."""
+    admin_token = os.getenv('ADMIN_TOKEN', '')
+    if not admin_token:
+        return True, None
+    auth_header = request.headers.get('Authorization', '')
+    if not auth_header.startswith('Bearer ') or not secrets.compare_digest(auth_header[7:], admin_token):
+        return False, (jsonify({'error': 'Unauthorized', 'message': 'Bearer ADMIN_TOKEN required for this operation.'}), 401)
+    return True, None
+
 
 @app.route('/', methods=['GET'])
 def root():
@@ -74,7 +110,7 @@ def root():
             '/api/devices',
             '/api/system/info',
             '/api/system/update',
-            '/api/services/status'
+            '/api/services/status', '/api/settings', '/api/settings/export'
         ]
     })
 
@@ -107,6 +143,9 @@ def sensor_data_endpoint():
         })
     
     elif request.method == 'POST':
+        _ok, _err = _require_write_auth()
+        if not _ok:
+            return _err
         # Add new sensor reading
         data = request.get_json()
         if not data:
@@ -149,6 +188,9 @@ def device_endpoint(device_id):
         })
     
     elif request.method == 'PUT':
+        _ok, _err = _require_write_auth()
+        if not _ok:
+            return _err
         data = request.get_json()
         if not data:
             return jsonify({'error': 'No data provided'}), 400
@@ -182,6 +224,9 @@ def system_info():
 @app.route('/api/system/communicate', methods=['POST'])
 def communicate_with_services():
     """Demonstrate inter-service communication"""
+    _ok, _err = _require_write_auth()
+    if not _ok:
+        return _err
     try:
         # Example: Check if web service is healthy
         web_health = requests.get('http://web-backend:80/health', timeout=5)
@@ -279,7 +324,7 @@ def get_services_status():
     services_to_check = [
         {'id': 'nginx',          'url': 'http://web-backend:80/health',           'timeout': 3},
         {'id': 'portainer',      'url': 'http://portainer:9000/api/system/status', 'timeout': 5},
-        {'id': 'iot-api',        'url': 'http://localhost:8080/health',            'timeout': 3},
+        {'id': 'iot-api',        'url': f'http://127.0.0.1:{API_PORT}/health', 'timeout': 3},
         {'id': 'pihole',         'url': 'http://pihole:80/',                       'timeout': 3},
         {'id': 'n8n',            'url': 'http://n8n:5678/',                        'timeout': 5},
         {'id': 'wordpress',      'url': 'http://wordpress:80/',                    'timeout': 5},
@@ -287,9 +332,14 @@ def get_services_status():
         {'id': 'searxng',        'url': 'http://searxng:8080/',                    'timeout': 5},
     ]
 
+    # trust_env=False: internal probes must never go through an http_proxy
+    # set in the container environment.
+    _status_session = requests.Session()
+    _status_session.trust_env = False
+
     def check_service(service):
         try:
-            resp = requests.get(
+            resp = _status_session.get(
                 service['url'],
                 timeout=service['timeout'],
                 allow_redirects=True
@@ -326,11 +376,55 @@ def get_services_status():
                 )
                 results[service['id']] = {'status': 'unknown'}
 
-    return jsonify({
+    resp = jsonify({
         'services': results,
         'timestamp': datetime.utcnow().isoformat()
     })
+    resp.headers['Cache-Control'] = 'no-store'
+    return resp
 
+
+
+@app.route('/api/settings', methods=['GET'])
+def get_settings():
+    resp = jsonify(_settings_store.public_view())
+    resp.headers['Cache-Control'] = 'no-store'
+    return resp
+
+
+@app.route('/api/settings', methods=['PUT'])
+def put_settings():
+    _ok, _err = _require_write_auth()
+    if not _ok:
+        return _err
+    cleaned, errors = _settings_store.validate_patch(request.get_json(silent=True))
+    if errors:
+        return jsonify({'error': 'Invalid settings', 'errors': errors}), 400
+    try:
+        merged = _settings_store.load()
+        merged.update(cleaned)
+        _settings_store.save(None, merged)
+    except OSError as exc:
+        app.logger.error('Settings save failed: %s', exc)
+        return jsonify({'error': 'Could not save settings'}), 500
+    restart_keys = [k for k in cleaned if _settings_store.SCHEMA[k]['effect'] == 'restart']
+    return jsonify({'saved': True, 'requires_restart': restart_keys, 'note': 'Restart settings are staged; run scripts/apply-settings.sh on the host to apply them to .env.', **_settings_store.public_view()}), 200
+
+
+@app.route('/api/settings/export', methods=['GET'])
+def export_settings():
+    admin_token = os.getenv('ADMIN_TOKEN', '')
+    if not admin_token:
+        return jsonify({'error': 'Export is disabled until ADMIN_TOKEN is configured'}), 401
+    auth_header = request.headers.get('Authorization', '')
+    if not auth_header.startswith('Bearer ') or not secrets.compare_digest(auth_header[7:], admin_token):
+        return jsonify({'error': 'Unauthorized'}), 401
+    lines = _settings_store.pending_env()
+    body = '# ServicePi .env update exported from Settings\n' + ''.join(f'{k}={v}\n' for k, v in sorted(lines.items()))
+    resp = app.response_class(body, mimetype='text/plain')
+    resp.headers['Content-Disposition'] = 'attachment; filename=servicepi.env.update'
+    resp.headers['Cache-Control'] = 'no-store'
+    return resp
 
 if __name__ == '__main__':
     print(f"Starting {SERVICE_NAME} API on port {API_PORT}")
