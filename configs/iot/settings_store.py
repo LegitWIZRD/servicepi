@@ -111,8 +111,12 @@ def _coerce(key, value):
         raise ValueError(f'{key} must be an http(s) URL')
     if 'pattern' in d and not re.match(d['pattern'], value):
         raise ValueError(f'{key} has an invalid format')
-    if key == 'PIHOLE_DNS' and value and not re.match(r'^[0-9a-fA-F:.]+(;[^\s]+)*$', value):
-        raise ValueError('PIHOLE_DNS must be semicolon-separated IP addresses')
+    if key == 'PIHOLE_DNS' and value:
+        # Split first, then validate each resolver separately: one regex with
+        # a nested quantifier over ';'-separated segments backtracks
+        # exponentially on adversarial input (CodeQL py/redos).
+        if any(not re.fullmatch(r'[0-9a-fA-F:.]+', part) for part in value.split(';')):
+            raise ValueError('PIHOLE_DNS must be semicolon-separated IP addresses')
     return value
 
 
@@ -132,8 +136,8 @@ def validate_patch(patch):
             continue
         try:
             cleaned[key] = _coerce(key, value)
-        except ValueError as exc:
-            errors.append(str(exc))
+        except ValueError:
+            errors.append(f'Invalid value for setting: {key}')
     return cleaned, errors
 
 
