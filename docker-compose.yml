@@ -74,6 +74,12 @@ services:
       - API_PORT=8080
       - ADMIN_TOKEN=${ADMIN_TOKEN:-}
       - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost,http://localhost:80,http://127.0.0.1,http://127.0.0.1:80}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
     # No exposed ports - accessed via nginx-proxy at :8080
     # Uncomment for GPIO access on Pi
     # privileged: true
@@ -85,11 +91,8 @@ services:
     # Use the default latest tag for the stack's current image versions
     image: pihole/pihole:latest
     container_name: servicepi-pihole
-    # Uncomment the ports below to enable network-wide DNS on your Pi
-    # Note: Port 53 requires elevated privileges and may conflict with existing DNS services
-    # ports:
-    #   - "53:53/tcp"     # DNS TCP
-    #   - "53:53/udp"     # DNS UDP
+    # DNS :53 is published only via docker-compose.pihole-dns.yml (see
+    # scripts/enable-pihole-dns.sh); do not add ports here.
     volumes:
       - pihole_data:/etc/pihole
       - pihole_dnsmasq:/etc/dnsmasq.d
@@ -100,12 +103,13 @@ services:
       - servicepi-network
     environment:
       - TZ=${TZ:-America/New_York}
-      - WEBPASSWORD=${PIHOLE_PASSWORD:-servicepi}
+      - WEBPASSWORD=${PIHOLE_PASSWORD:?PIHOLE_PASSWORD_not_set_in_env_file}
       - FTLCONF_LOCAL_IPV4=${PI_IP:-}
       - PIHOLE_DNS_=${PIHOLE_DNS:-1.1.1.1;1.0.0.1}
       - DNSMASQ_LISTENING=all
-    # No exposed port for web interface - accessed via nginx-proxy at :8053
-    # Pi-hole requires NET_ADMIN capability for DNS functionality
+    # Web interface: nginx-proxy :8053. DNS :53 publishing lives in
+    # docker-compose.pihole-dns.yml (see scripts/enable-pihole-dns.sh) so
+    # updates never reset it. Pi-hole requires NET_ADMIN capability
     # This is necessary and cannot be removed
     cap_add:
       - NET_ADMIN
@@ -165,7 +169,7 @@ services:
       - servicepi-network
     environment:
       - OLLAMA_BASE_URL=${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
-      - WEBUI_SECRET_KEY=${OPENWEBUI_SECRET_KEY:-}
+      - WEBUI_SECRET_KEY=${OPENWEBUI_SECRET_KEY:?OPENWEBUI_SECRET_KEY_not_set_in_env_file}
       # SearXNG integration - enables web search from within OpenWebUI
       # Set SEARXNG_QUERY_URL in .env if you want to pre-configure SearXNG for OpenWebUI
       # Default points to the local SearXNG instance on the servicepi-network
@@ -186,7 +190,7 @@ services:
     networks:
       - servicepi-network
     environment:
-      - SEARXNG_SECRET_KEY=${SEARXNG_SECRET_KEY:-changeme-insecure-default}
+      - SEARXNG_SECRET_KEY=${SEARXNG_SECRET_KEY:?SEARXNG_SECRET_KEY_not_set_in_env_file}
       # Base URL is optional; if set, SearXNG uses it for generating absolute links
       # Example: http://192.168.1.100:8888/ or http://searxng.local:8888/
       - SEARXNG_BASE_URL=${SEARXNG_BASE_URL:-}
