@@ -31,3 +31,6 @@ node_modules/
 __pycache__/
 *.pyc
 *.pyo
+# Runtime settings staged via the Settings page (may contain secrets)
+configs/iot/settings.json
+configs/iot/settings.json.bak
