@@ -132,6 +132,7 @@ EOF
 # Enable services
 systemctl daemon-reload
 systemctl enable servicepi-update.service
+systemctl enable servicepi-update.timer
 
 # Configure firewall
 log "Configuring firewall..."
@@ -172,7 +173,7 @@ fi
 
 success "ServicePi installation completed!"
 echo ""
-echo "🎉 Installation Summary:"
+echo "Installation Summary:"
 echo "  - Installation directory: $INSTALL_DIR"
 echo "  - Service user: $SERVICE_USER"
 echo "  - Auto-update service: enabled (daily)"
@@ -191,7 +192,7 @@ echo "  - OpenWebUI: http://$(hostname -I | awk '{print $1}'):3000 or http://ope
 echo "  - WordPress: http://$(hostname -I | awk '{print $1}'):8081 or http://wordpress.local:8081"
 echo "  - SearXNG: http://$(hostname -I | awk '{print $1}'):8888 or http://searxng.local:8888"
 echo ""
-echo "📝 Next steps:"
+echo "Next steps:"
 echo "  1. Access the web dashboard to verify installation"
 echo "  2. Configure Portainer (first-time setup)"
 echo "  3. Configure Pi-hole admin (password: set via PIHOLE_PASSWORD or default 'servicepi')"
@@ -210,7 +211,7 @@ else
     echo "      (ServicePi works normally without Tailscale)"
 fi
 echo ""
-echo "🔧 Useful commands:"
+echo "Useful commands:"
 echo "  - Manual update: sudo $INSTALL_DIR/scripts/update-pi.sh"
 echo "  - View logs: docker-compose -f $INSTALL_DIR/docker-compose.yml logs"
 echo "  - Restart services: docker-compose -f $INSTALL_DIR/docker-compose.yml restart"
