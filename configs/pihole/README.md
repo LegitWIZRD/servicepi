@@ -10,31 +10,19 @@ This directory contains the configuration for Pi-hole DNS ad-blocker running in 
 
 ## Enabling DNS Service
 
-By default, Pi-hole's DNS ports (53/tcp and 53/udp) are commented out in `docker-compose.yml` to avoid port conflicts during testing and deployment.
+DNS (53/tcp and 53/udp) is published via the tracked override file
+docker-compose.pihole-dns.yml, not by editing docker-compose.yml.
+Hand-uncommented ports were silently lost on every update-pi.sh run,
+which used git reset --hard origin/main and a bare docker-compose up -d.
 
-To enable network-wide DNS blocking on your Raspberry Pi:
+Enable once:
 
-1. Edit `docker-compose.yml`:
-   ```bash
-   sudo nano /opt/servicepi/docker-compose.yml
-   ```
+    sudo /opt/servicepi/scripts/enable-pihole-dns.sh
 
-2. Uncomment the DNS ports in the `pihole` service section:
-   ```yaml
-   pihole:
-     ports:
-       - "53:53/tcp"     # DNS TCP
-       - "53:53/udp"     # DNS UDP
-   ```
-
-3. Restart the Pi-hole service:
-   ```bash
-   docker-compose -f /opt/servicepi/docker-compose.yml up -d pihole
-   ```
-
-4. Configure your devices to use your Pi's IP address as their DNS server.
-
-**Note**: Port 53 may conflict with systemd-resolved or other DNS services. If you encounter conflicts, you may need to disable or reconfigure the conflicting service.
+The script checks for other :53 listeners, opens ufw 53, starts Pi-hole
+with both compose files, and verifies DNS answers. update-pi.sh applies
+the override automatically whenever the file is present. Then point your
+devices at the Pi IP as DNS.
 
 ## Blocklists
 
@@ -90,8 +78,8 @@ docker exec -it servicepi-pihole pihole -a -p
 
 ## Notes
 
-- Pi-hole DNS service ports (53 UDP/TCP) are commented out by default to avoid conflicts
-- Uncomment the ports in docker-compose.yml to enable network-wide DNS blocking
+- Pi-hole DNS ports (53) are published via docker-compose.pihole-dns.yml only
+- Enable DNS with scripts/enable-pihole-dns.sh (see Enabling DNS Service)
 - Admin interface is proxied through nginx on port 8053
 - Configuration and data are persisted in Docker volumes
 - Blocklists are updated automatically by Pi-hole's built-in scheduler
