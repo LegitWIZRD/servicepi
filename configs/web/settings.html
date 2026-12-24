@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ServicePi Settings</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<style>
+:root{--bg:#edf2f8;--card:#fff;--text:#0f172a;--muted:#475569;--border:#d9e2ef;--accent:#2563eb;--danger:#b91c1c;--warn-bg:#fef3c7;--warn:#92400e;--ok-bg:#dcfce7;--ok:#166534;--err-bg:#fee2e2}
+body.dark-mode{--bg:#090f1a;--card:#111a2a;--text:#e2e8f0;--muted:#94a3b8;--border:#25344d;--accent:#60a5fa}
+*{box-sizing:border-box}body{margin:0;padding:24px;background:var(--bg);color:var(--text);font-family:-apple-system,'Segoe UI',Roboto,sans-serif}
+.container{max-width:960px;margin:0 auto;background:var(--card);padding:26px;border-radius:18px;border:1px solid var(--border)}
+.top{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center}h1{margin:0;font-size:1.8rem}
+a.back{color:var(--accent);text-decoration:none;font-weight:600}
+.notice{background:var(--warn-bg);color:var(--warn);padding:12px 14px;border-radius:10px;margin:18px 0;line-height:1.5}
+.status{padding:12px 14px;border-radius:10px;margin:12px 0;display:none}.status.ok{background:var(--ok-bg);color:var(--ok)}.status.err{background:var(--err-bg);color:var(--danger)}
+.field{margin:14px 0}.field label{font-weight:600;display:block;margin-bottom:5px}.field small{color:var(--muted);display:block;margin-top:4px;line-height:1.45}
+input,select{width:100%;padding:9px 11px;border:1px solid var(--border);border-radius:9px;background:var(--bg);color:var(--text);font:inherit}
+.effect{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--bg);border:1px solid var(--border);margin-left:8px}.effect.restart{color:var(--warn)}
+.row{display:flex;gap:10px}.row>*{flex:1}
+button{padding:10px 16px;border-radius:999px;border:1px solid var(--border);background:var(--card);color:var(--text);cursor:pointer;font-weight:600}
+button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px}h2{border-top:1px solid var(--border);padding-top:20px;margin-top:28px}
+code{background:var(--bg);padding:1px 5px;border-radius:5px}
+</style>
+</head>
+<body>
+<div class="container">
+<div class="top"><h1>Settings</h1><a class="back" href="/">Back to dashboard</a></div>
+<p>Change the settings that used to live only in <code>.env</code> and <code>docker-compose.yml</code>. <strong>Runtime</strong> settings apply on the next IoT restart. <strong>Restart</strong> settings are saved here first, then applied to <code>.env</code> on the host with <code>scripts/apply-settings.sh</code> - the dashboard never writes <code>.env</code> directly. Passwords are write-only: they are never shown back.</p>
+<div class="notice">If <code>ADMIN_TOKEN</code> is set, saving requires it. Enter it below (kept only in this tab's session storage).</div>
+<label>Admin token (optional)<input id="adminToken" type="password" autocomplete="off" placeholder="Only needed when ADMIN_TOKEN is configured"></label>
+<div id="status" class="status" role="status"></div>
+<form id="settingsForm"></form>
+<div class="actions"><button class="primary" type="submit" form="settingsForm">Save settings</button><button type="button" id="exportBtn">Export .env update</button><button type="button" onclick="location.reload()">Reload</button></div>
+<p id="applyHint"></p>
+</div>
+<script>
+const form=document.getElementById('settingsForm');const status=document.getElementById('status');let data=null;
+function show(msg,ok){status.textContent=msg;status.className='status '+(ok?'ok':'err');status.style.display='block';}
+function headers(){const t=document.getElementById('adminToken').value.trim();return {'Content-Type':'application/json',...(t?{'Authorization':'Bearer '+t}:{})};}
+function esc(v){return String(v??'').replace(/&/g,'&amp;').replace(/"/g,'&quot;');}
+function fieldHTML(k,s){
+  let input;
+  if(s.type==='select'){input='<select data-key="'+k+'">'+s.choices.map(c=>'<option value="'+esc(c)+'"'+(String(c)===String(s.value)?' selected':'')+'>'+(c===''?'(none)':esc(c))+'</option>').join('')+'</select>';}
+  else if(s.type==='bool'){input='<select data-key="'+k+'"><option value="true"'+(s.value===true?' selected':'')+'>Yes</option><option value="false"'+(s.value===false?' selected':'')+'>No</option></select>';}
+  else if(s.type==='secret'){input='<div class="row"><input type="password" data-key="'+k+'" autocomplete="new-password" placeholder="'+(s.is_set?'Set - leave blank to keep current':'Not set')+'"><button type="button" data-generate="'+k+'">Generate</button></div>';}
+  else{input='<input data-key="'+k+'" type="'+(s.type==='int'?'number':'text')+'" value="'+esc(s.value)+'"'+(s.type==='int'?' min="0" step="1"':'')+'>';}
+  const eff=s.effect==='restart'?'<span class="effect restart">restart - staged</span>':'<span class="effect">runtime</span>';
+  return '<div class="field"><label>'+esc(s.label)+eff+'</label>'+input+(s.help?'<small>'+esc(s.help)+'</small>':'')+'<small><code>'+esc(s.env)+'</code> - current source: '+esc(s.source)+'</small></div>';
+}
+async function load(){
+  const r=await fetch('/api/settings',{headers:{'Accept':'application/json','Cache-Control':'no-cache'}});
+  if(!r.ok) throw new Error('Settings API returned '+r.status);
+  data=await r.json();
+  form.innerHTML=data.groups.map(g=>'<h2>'+esc(g)+'</h2>'+Object.entries(data.settings).filter(([,s])=>s.group===g).map(([k,s])=>fieldHTML(k,s)).join('')).join('');
+  form.querySelectorAll('[data-generate]').forEach(b=>b.addEventListener('click',()=>{const n=new Uint8Array(32);crypto.getRandomValues(n);form.querySelector('[data-key="'+b.dataset.generate+'"]').value=[...n].map(x=>x.toString(16).padStart(2,'0')).join('');}));
+}
+form.addEventListener('submit',async e=>{
+  e.preventDefault();const patch={};
+  form.querySelectorAll('[data-key]').forEach(el=>{const s=data.settings[el.dataset.key];if(s.type==='secret'&&!el.value) return;patch[el.dataset.key]=s.type==='int'?Number(el.value):s.type==='bool'?el.value==='true':el.value;});
+  try{const r=await fetch('/api/settings',{method:'PUT',headers:headers(),body:JSON.stringify(patch)});const body=await r.json().catch(()=>({}));
+    if(!r.ok) throw new Error((body.errors||[]).join('; ')||body.error||('Save failed: '+r.status));
+    show(body.requires_restart&&body.requires_restart.length?'Saved. Restart-staged: '+body.requires_restart.join(', ')+'. Apply on the host with: sudo scripts/apply-settings.sh --restart':'Saved. Runtime settings apply on the next IoT restart.',true);
+    document.getElementById('applyHint').textContent='On the Pi: sudo ./scripts/apply-settings.sh --restart (backs up .env first).';
+    await load();
+  }catch(err){show('Save failed: '+err.message,false);}
+});
+document.getElementById('exportBtn').addEventListener('click',async()=>{
+  try{const r=await fetch('/api/settings/export',{headers:headers()});if(!r.ok) throw new Error('Export needs a configured ADMIN_TOKEN (HTTP '+r.status+').');
+  const blob=await r.blob();const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='servicepi.env.update';a.click();URL.revokeObjectURL(a.href);show('Exported .env update. Keep this file private - it contains secrets.',true);}
+  catch(err){show('Export failed: '+err.message,false);}
+});
+const saved=sessionStorage.getItem('servicepi_admin_token');if(saved) document.getElementById('adminToken').value=saved;
+load().catch(e=>show('Could not load settings: '+e.message,false));
+</script>
+</body>
+</html>
