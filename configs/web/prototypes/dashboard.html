@@ -137,7 +137,6 @@ function renderAll(){
   document.getElementById('v4Table').innerHTML=SERVICES.map(function(s){return '<tr><td>'+s.id+'</td><td>'+s.status+'</td><td>'+s.cpu+'</td><td>'+s.mem+'</td><td>'+s.restarts+'</td><td>'+s.started+'</td></tr>';}).join('');
   document.getElementById('v4Host').innerHTML='cpu '+HOST.cpu+'%  mem '+HOST.mem+'%  disk '+HOST.disk+'%<br>temp '+HOST.temp.toFixed(1)+' C  load '+HOST.load+'<br>uptime '+HOST.uptime;
   document.getElementById('v5Dots').innerHTML=SERVICES.map(function(s){return '<span><span class="dot '+statusClass(s.status)+'"></span>'+s.name+'</span>';}).join('');
-}
   // V6 Unified
   var okCount=SERVICES.filter(function(s){return s.status==='running';}).length;
   document.getElementById('v6Health').textContent=Math.round(okCount/SERVICES.length*100)+'%';
@@ -148,6 +147,7 @@ function renderAll(){
   document.getElementById('v6Lanes').innerHTML=SERVICES.map(function(s){return '<div class="lane"><div class="head"><span>'+s.id+'</span><span>'+s.cpu+'% CPU - '+s.mem+' MB</span></div><div class="bar"><i style="width:'+Math.min(100,s.cpu*6)+'%"></i></div></div>';}).join('');
   document.getElementById('v6Table').innerHTML=SERVICES.map(function(s){return '<tr><td>'+s.id+'</td><td>'+s.status+'</td><td>'+s.cpu+'</td><td>'+s.mem+'</td><td>'+s.restarts+'</td><td>'+s.started+'</td></tr>';}).join('');
   document.getElementById('v6System').innerHTML=[['CPU',HOST.cpu+'%'],['Memory',HOST.mem+'%'],['Disk',HOST.disk+'%'],['Temperature',HOST.temp.toFixed(1)+' C'],['Load avg',HOST.load],['Uptime',HOST.uptime]].map(function(kv){return '<div><div class="hint">'+kv[0]+'</div><b>'+kv[1]+'</b></div>';}).join('');
+}
 document.getElementById('v3Feed').innerHTML=[['04:12','openwebui restarted after image pull (exit 0)'],['03:58','pihole: gravity update completed - 1,204,331 domains'],['03:31','wordpress: DB connection pool warning (recovered)'],['03:12','searxng health check slow - 2.4s (degraded)'],['02:47','iot-api: sensor poll cycle - temp 22.5 C, humidity 65.2%']].map(function(ev){return '<div class="ev"><time>'+ev[0]+'</time> '+ev[1]+'</div>';}).join('');
 document.getElementById('v4Log').textContent=['[04:12:01] openwebui  restarted ok (exit 0)','[03:58:44] pihole     gravity done 1,204,331 domains','[03:31:17] wordpress  db pool warning -> recovered','[03:12:09] searxng   health 2.4s (degraded)','[02:47:55] iot-api    poll temp=22.5C hum=65.2%' ].join('\n');
 const hist=Array.from({length:24},function(_,i){return Math.round(28+Math.sin(i/3)*12+Math.random()*6);});
