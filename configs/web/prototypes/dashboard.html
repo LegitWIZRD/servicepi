@@ -102,7 +102,7 @@ button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
     <button type="button" data-pane="events" aria-pressed="false">Events</button>
     <button type="button" data-pane="sensors" aria-pressed="false">Sensors</button>
   </nav>
-  <div class="pane active" data-pane="overview"><div class="gauges" id="v6Gauges"></div><div class="grid" id="v6Grid"></div><p class="hint">V6 Overview - live per-container CPU (Mission Control). Click a card or its Launch button to open the app.</p></div>
+  <div class="pane active" data-pane="overview"><div class="grid" id="v6Grid"></div><p class="hint">V6 Overview - live per-container CPU (Mission Control). Click a card or its Launch button to open the app.</p></div>
   <div class="pane" data-pane="stack"><h2>Docker stack - swimlanes</h2><div id="v6Lanes"></div><h2>Services table (Ops Console)</h2><table><thead><tr><th>service</th><th>status</th><th>cpu</th><th>mem</th><th>restarts</th><th>up</th></tr></thead><tbody id="v6Table"></tbody></table></div>
   <div class="pane" data-pane="system"><h2>Host system</h2><canvas id="v6Chart" height="140"></canvas><div class="kv" id="v6System" style="margin-top:14px"></div></div>
   <div class="pane" data-pane="events"><h2>Event feed</h2><div class="feed" id="v6Feed"></div></div>
@@ -111,7 +111,7 @@ button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
 </main>
 <div class="proto-switcher" role="navigation" aria-label="Prototype variant switcher">
   <button type="button" id="prevBtn" aria-label="Previous variant">&lt;</button>
-  <span id="switcherLabel">1 - Mission Control</span>
+  <span id="switcherLabel">6 - Unified</span>
   <button type="button" id="nextBtn" aria-label="Next variant">&gt;</button>
   <span class="hint" style="color:#94a3b8">?variant=1..5 - Left/Right keys</span>
 </div>
@@ -142,7 +142,6 @@ function renderAll(){
   document.getElementById('v6Health').textContent=Math.round(okCount/SERVICES.length*100)+'%';
   document.getElementById('v6Counts').textContent=okCount+' of '+SERVICES.length+' running';
   document.getElementById('v6Dot').className='dot'+(okCount===SERVICES.length?'':(SERVICES.some(function(sv){return sv.status==='degraded';})?' warn':' bad'));
-  document.getElementById('v6Gauges').innerHTML=gauges.map(function(g){return '<div class="gauge"><div class="hint">'+g[0]+'</div><div class="num">'+g[1]+g[2]+'</div><div class="bar'+(g[1]>80?' hot':'')+'"><i style="width:'+Math.min(100,g[1])+'%"></i></div></div>';}).join('');
   document.getElementById('v6Grid').innerHTML=SERVICES.map(svcCard).join('');
   document.getElementById('v6Lanes').innerHTML=SERVICES.map(function(s){return '<div class="lane"><div class="head"><span>'+s.id+'</span><span>'+s.cpu+'% CPU - '+s.mem+' MB</span></div><div class="bar"><i style="width:'+Math.min(100,s.cpu*6)+'%"></i></div></div>';}).join('');
   document.getElementById('v6Table').innerHTML=SERVICES.map(function(s){return '<tr><td>'+s.id+'</td><td>'+s.status+'</td><td>'+s.cpu+'</td><td>'+s.mem+'</td><td>'+s.restarts+'</td><td>'+s.started+'</td></tr>';}).join('');
@@ -158,8 +157,8 @@ document.getElementById('themeBtn').addEventListener('click',function(){var next
 const VARIANTS=[...document.querySelectorAll('.view')];
 function showVariant(n){var v=VARIANTS.find(function(x){return +x.dataset.variant===n;})||VARIANTS[0];VARIANTS.forEach(function(x){x.classList.toggle('active',x===v);});document.getElementById('switcherLabel').textContent=v.dataset.variant+' - '+v.dataset.name;try{var url=new URL(location.href);url.searchParams.set('variant',v.dataset.variant);history.replaceState(null,'',url);}catch(e){/* file:// or sandboxed iframes: switch anyway */}}
 renderAll();
-const initial=parseInt(new URLSearchParams(location.search).get('variant')||'1',10);showVariant(isNaN(initial)?1:initial);
-function step(d){var cur=parseInt(new URLSearchParams(location.search).get('variant')||'1',10);showVariant(((cur-1+d+VARIANTS.length)%VARIANTS.length)+1);}
+const initial=parseInt(new URLSearchParams(location.search).get('variant')||'6',10);showVariant(isNaN(initial)?1:initial);
+function step(d){var cur=parseInt(new URLSearchParams(location.search).get('variant')||'6',10);showVariant(((cur-1+d+VARIANTS.length)%VARIANTS.length)+1);}
 document.getElementById('prevBtn').addEventListener('click',function(){step(-1);});document.getElementById('nextBtn').addEventListener('click',function(){step(1);});
 addEventListener('keydown',function(e){if(e.target.matches('input,textarea,[contenteditable]'))return;if(e.key==='ArrowLeft')step(-1);if(e.key==='ArrowRight')step(1);});
 document.getElementById('v6Feed').innerHTML=[['04:12','openwebui restarted after image pull (exit 0)'],['03:58','pihole: gravity update completed - 1,204,331 domains'],['03:31','wordpress: DB connection pool warning (recovered)'],['03:12','searxng health check slow - 2.4s (degraded)'],['02:47','iot-api: sensor poll cycle - temp 22.5 C, humidity 65.2%']].map(function(ev){return '<div class="ev"><time>'+ev[0]+'</time> '+ev[1]+'</div>';}).join('');
