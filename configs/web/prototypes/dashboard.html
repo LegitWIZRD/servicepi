@@ -41,6 +41,10 @@ button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
 .v6 td,.v6 th{padding:7px 10px;text-align:left;border-bottom:1px solid var(--border)}.v6 .kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}.v6 .kv div{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:14px}
 .v6 .feed{border-left:3px solid var(--border);margin-left:8px;padding-left:16px}.v6 .feed .ev{padding:8px 0}.v6 .feed time{color:var(--muted);font-family:var(--mono);font-size:12px}
 .svc{cursor:pointer}.svc .launch{display:inline-block;margin-top:10px;font-weight:600}.svc .internal{color:var(--muted);font-size:12px;margin-top:10px}
+
+.svc .spark{width:100%;height:18px;margin-top:8px;display:block}.svc .spark polyline{fill:none;stroke:var(--accent2);stroke-width:1.5}
+.v6 .attention{display:flex;gap:10px;align-items:center;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;border-radius:var(--radius);padding:10px 14px;margin-bottom:14px}
+[data-theme='dark'] .v6 .attention{background:#2a2113;color:#fbbf24;border-color:#92400e}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 </head>
@@ -102,7 +106,7 @@ button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
     <button type="button" data-pane="events" aria-pressed="false">Events</button>
     <button type="button" data-pane="sensors" aria-pressed="false">Sensors</button>
   </nav>
-  <div class="pane active" data-pane="overview"><div class="grid" id="v6Grid"></div><p class="hint">V6 Overview - live per-container CPU (Mission Control). Click a card or its Launch button to open the app.</p></div>
+  <div class="pane active" data-pane="overview"><div class="attention" id="v6Attention"></div><div class="grid" id="v6Grid"></div><p class="hint">V6 Overview - live per-container CPU (Mission Control). Click a card or its Launch button to open the app.</p></div>
   <div class="pane" data-pane="stack"><h2>Docker stack - swimlanes</h2><div id="v6Lanes"></div><h2>Services table (Ops Console)</h2><table><thead><tr><th>service</th><th>status</th><th>cpu</th><th>mem</th><th>restarts</th><th>up</th></tr></thead><tbody id="v6Table"></tbody></table></div>
   <div class="pane" data-pane="system"><h2>Host system</h2><canvas id="v6Chart" height="140"></canvas><div class="kv" id="v6System" style="margin-top:14px"></div></div>
   <div class="pane" data-pane="events"><h2>Event feed</h2><div class="feed" id="v6Feed"></div></div>
@@ -121,11 +125,15 @@ const SERVICES=[
  {id:'nginx-proxy',name:'Reverse proxy',icon:'◎',port:80,status:'running',cpu:1.2,mem:22,restarts:0,image:'nginx:latest',started:'6d 4h'},{id:'portainer',name:'Portainer',icon:'▣',port:9000,status:'running',cpu:0.4,mem:61,restarts:0,image:'portainer-ce:latest',started:'6d 4h'},{id:'iot-api',name:'IoT API',icon:'⌁',port:8080,status:'running',cpu:2.8,mem:34,restarts:1,image:'servicepi-iot:local',started:'6d 3h'},{id:'pihole',name:'Pi-hole',icon:'⛨',port:8053,status:'running',cpu:3.1,mem:48,restarts:0,image:'pihole/pihole:latest',started:'6d 4h'},{id:'n8n',name:'n8n',icon:'⚙',port:5678,status:'running',cpu:6.4,mem:112,restarts:0,image:'n8nio/n8n:latest',started:'6d 4h'},{id:'wordpress',name:'WordPress',icon:'✎',port:8081,status:'running',cpu:4.0,mem:98,restarts:2,image:'wordpress:latest',started:'6d 3h'},{id:'openwebui',name:'OpenWebUI',icon:'◈',port:3000,status:'running',cpu:11.9,mem:210,restarts:0,image:'open-webui:latest',started:'6d 4h'},{id:'searxng',name:'SearXNG',icon:'⌕',port:8888,status:'degraded',cpu:0.9,mem:41,restarts:1,image:'searxng/searxng:latest',started:'6d 3h'},{id:'wordpress-db',name:'WordPress DB',icon:'▤',port:'internal',status:'running',cpu:2.2,mem:74,restarts:0,image:'mysql:latest',started:'6d 4h'},{id:'web-backend',name:'Web backend',icon:'⌂',port:'internal',status:'running',cpu:0.2,mem:8,restarts:0,image:'nginx:latest',started:'6d 4h'}];
 let HOST={cpu:38,mem:61,disk:44,temp:47.2,load:'0.82 0.77 0.71',uptime:'6d 04:12:33'};
 function jitter(v,amt,min,max){return Math.max(min,Math.min(max,+(v+(Math.random()*2-1)*amt).toFixed(1)));}
-setInterval(function(){HOST.cpu=jitter(HOST.cpu,3,8,92);HOST.mem=jitter(HOST.mem,1.5,30,89);HOST.disk=jitter(HOST.disk,.05,10,97);HOST.temp=jitter(HOST.temp,.4,38,68);SERVICES.forEach(function(s){if(Math.random()<.6)s.cpu=+Math.max(.1,s.cpu+(Math.random()*2-1)*1.2).toFixed(1);});renderAll();},3000);
+SERVICES.forEach(function(sv){HIST[sv.id]=Array.from({length:12},function(){return Math.max(.1,sv.cpu+(Math.random()*2-1)*1.5).toFixed(1);});});
+setInterval(function(){HOST.cpu=jitter(HOST.cpu,3,8,92);HOST.mem=jitter(HOST.mem,1.5,30,89);HOST.disk=jitter(HOST.disk,.05,10,97);HOST.temp=jitter(HOST.temp,.4,38,68);SERVICES.forEach(function(s){if(Math.random()<.6)s.cpu=+Math.max(.1,s.cpu+(Math.random()*2-1)*1.2).toFixed(1);});SERVICES.forEach(function(s){if(HIST[s.id]){HIST[s.id].push(s.cpu);if(HIST[s.id].length>12)HIST[s.id].shift();}});renderAll();},3000);
 function statusClass(s){return s==='running'?'':s==='degraded'?'warn':'bad';}
 
 function launchUrl(s){return s.port==='internal'?null:'http://'+location.hostname+':'+s.port;}
-function svcCard(s){var url=launchUrl(s);return '<article class="svc" tabindex="0"'+(url?' data-launch="'+url+'"':'')+'><h3><span class="dot '+statusClass(s.status)+'"></span>'+s.name+'</h3><div class="bar"><i style="width:'+Math.min(100,s.cpu*6)+'%"></i></div><div style="font-size:.9rem;margin-top:6px">'+s.cpu+'% CPU - '+s.mem+' MB</div><div class="meta" style="color:var(--muted);font-size:12px;margin-top:8px;font-family:var(--mono)">'+s.id+' - :'+s.port+'<br>'+s.image+' - restarts '+s.restarts+'</div>'+(url?'<a class="launch" href="'+url+'" target="_blank" rel="noopener">Launch -&gt;</a>':'<span class="internal">internal only</span>')+'</article>';}
+
+var HIST={};
+function sparkSVG(id){var h=HIST[id];if(!h||h.length<2)return '';var max=Math.max.apply(null,h.concat([1]));var pts=h.map(function(v,i){return (i/(h.length-1)*60).toFixed(1)+','+(16-(v/max)*14).toFixed(1);}).join(' ');return '<svg class="spark" viewBox="0 0 60 18" preserveAspectRatio="none" aria-hidden="true"><polyline points="'+pts+'"/></svg>';}
+function svcCard(s){var url=launchUrl(s);return '<article class="svc" tabindex="0"'+(url?' data-launch="'+url+'"':'')+'><h3><span class="dot '+statusClass(s.status)+'"></span>'+s.name+'</h3><div class="bar"><i style="width:'+Math.min(100,s.cpu*6)+'%"></i></div><div style="font-size:.9rem;margin-top:6px">'+s.cpu+'% CPU - '+s.mem+' MB</div><div class="meta" style="color:var(--muted);font-size:12px;margin-top:8px;font-family:var(--mono)">'+s.id+' - :'+s.port+'<br>'+s.image+' - restarts '+s.restarts+'</div>+sparkSVG(s.id)'+(url?'<a class="launch" href="'+url+'" target="_blank" rel="noopener">Launch -&gt;</a>':'<span class="internal">internal only</span>')+'</article>';}
 function renderAll(){
   document.getElementById('v1Temp').textContent=HOST.temp.toFixed(1)+' C';document.getElementById('v5Temp').textContent=HOST.temp.toFixed(1)+' C';document.getElementById('v5Cpu').textContent=HOST.cpu.toFixed(0)+'%';document.getElementById('v5Mem').textContent=HOST.mem.toFixed(0)+'%';
   const gauges=[['CPU',HOST.cpu,'%'],['Memory',HOST.mem,'%'],['Disk',HOST.disk,'%'],['Temp',HOST.temp,' C']];document.getElementById('v1Gauges').innerHTML=gauges.map(function(g){return '<div class="gauge"><div class="hint">'+g[0]+'</div><div class="num">'+g[1]+g[2]+'</div><div class="bar'+(g[1]>80?' hot':'')+'"><i style="width:'+Math.min(100,g[1])+'%"></i></div></div>';}).join('');
@@ -143,6 +151,15 @@ function renderAll(){
   document.getElementById('v6Counts').textContent=okCount+' of '+SERVICES.length+' running';
   document.getElementById('v6Dot').className='dot'+(okCount===SERVICES.length?'':(SERVICES.some(function(sv){return sv.status==='degraded';})?' warn':' bad'));
   document.getElementById('v6Grid').innerHTML=SERVICES.map(svcCard).join('');
+  var issues=SERVICES.filter(function(sv){return sv.status!=='running';});
+  var hot=SERVICES.filter(function(sv){return sv.restarts>=2;});
+  var att=document.getElementById('v6Attention');
+  var parts=[];
+  if(issues.length)parts.push(issues.map(function(sv){return sv.name+' ('+sv.status+')';}).join(', '));
+  if(hot.length)parts.push('restarted >=2x: '+hot.map(function(sv){return sv.name;}).join(', '));
+  att.style.display=parts.length?'flex':'none';
+  att.innerHTML=parts.length?'<b>Needs attention:</b><span>'+parts.join(' - ')+'</span>':'';
+
   document.getElementById('v6Lanes').innerHTML=SERVICES.map(function(s){return '<div class="lane"><div class="head"><span>'+s.id+'</span><span>'+s.cpu+'% CPU - '+s.mem+' MB</span></div><div class="bar"><i style="width:'+Math.min(100,s.cpu*6)+'%"></i></div></div>';}).join('');
   document.getElementById('v6Table').innerHTML=SERVICES.map(function(s){return '<tr><td>'+s.id+'</td><td>'+s.status+'</td><td>'+s.cpu+'</td><td>'+s.mem+'</td><td>'+s.restarts+'</td><td>'+s.started+'</td></tr>';}).join('');
   document.getElementById('v6System').innerHTML=[['CPU',HOST.cpu+'%'],['Memory',HOST.mem+'%'],['Disk',HOST.disk+'%'],['Temperature',HOST.temp.toFixed(1)+' C'],['Load avg',HOST.load],['Uptime',HOST.uptime]].map(function(kv){return '<div><div class="hint">'+kv[0]+'</div><b>'+kv[1]+'</b></div>';}).join('');
