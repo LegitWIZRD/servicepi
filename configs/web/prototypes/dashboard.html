@@ -32,8 +32,8 @@ button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
 .v4 table{width:100%;border-collapse:collapse}.v4 td,.v4 th{padding:5px 6px;text-align:left;border-bottom:1px solid var(--border)}.v4 .log{white-space:pre-wrap;color:var(--muted);max-height:340px;overflow:auto}
 .v5{min-height:calc(100vh - 60px);display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:20px;gap:18px}.v5 .big{font-size:clamp(4rem,14vw,10rem);font-weight:900;line-height:1}.v5 .huge{font-size:clamp(2rem,6vw,3.6rem);font-weight:800}.v5 .row{display:flex;gap:28px;flex-wrap:wrap;justify-content:center}.v5 .cell{background:var(--card);border:1px solid var(--border);border-radius:18px;padding:18px 26px}.v5 .dots{display:flex;gap:14px;flex-wrap:wrap;justify-content:center}.v5 .dots span{font-size:14px}
 
-.v6{padding:18px;max-width:1240px;margin:0 auto}.v6 .healthstrip{display:flex;gap:18px;align-items:center;flex-wrap:wrap;background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:14px 18px;margin-bottom:14px}
-.v6 .healthstrip .health{font-size:2rem;font-weight:800}.v6 .tabs{display:flex;gap:8px;margin-bottom:14px}.v6 .tabs button[aria-pressed='true']{background:var(--accent);color:#fff;border-color:var(--accent)}
+.v6{padding:18px;max-width:1240px;margin:0 auto}.v6 .healthstrip{display:flex;gap:14px;align-items:center;flex-wrap:wrap;background:var(--card);border:1px solid var(--border);border-radius:999px;padding:7px 16px;margin-bottom:14px;font-size:.95rem}
+.v6 .tabs{display:flex;gap:8px;margin-bottom:14px}.v6 .tabs button[aria-pressed='true']{background:var(--accent);color:#fff;border-color:var(--accent)}
 .v6 .pane{display:none}.v6 .pane.active{display:block}.v6 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
 .v6 .gauges{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:14px}.v6 .gauge{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:14px}.v6 .gauge .num{font-size:1.7rem;font-weight:800}
 .v6 .lane{margin:12px 0}.v6 .lane .head{display:flex;justify-content:space-between;font-family:var(--mono);font-size:13px;margin-bottom:6px}
@@ -94,7 +94,7 @@ button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
 
 <!-- VARIANT 6: UNIFIED (feedback hybrid: Mission Control cards + Ops River lanes/feed + Ops Console clarity) -->
 <section class="view v6" data-variant="6" data-name="Unified">
-  <div class="healthstrip"><span class="health" id="v6Health">90%</span><span><b id="v6Counts">9 of 10 running</b><br><span class="hint">stack health - visible on every tab</span></span><span style="flex:1"></span><span><b id="v6Temp">47.2 C</b> <span class="hint">temp</span></span><span><b>6d 04:12:33</b> <span class="hint">uptime</span></span></div>
+  <div class="healthstrip"><span class="dot" id="v6Dot"></span><b id="v6Health">90%</b><span id="v6Counts">9 of 10 running</span><span style="flex:1"></span><span class="hint">uptime</span> <b>6d 04:12:33</b></div>
   <nav class="tabs" id="v6Tabs">
     <button type="button" data-pane="overview" aria-pressed="true">Overview</button>
     <button type="button" data-pane="stack" aria-pressed="false">Stack</button>
@@ -141,7 +141,7 @@ function renderAll(){
   var okCount=SERVICES.filter(function(s){return s.status==='running';}).length;
   document.getElementById('v6Health').textContent=Math.round(okCount/SERVICES.length*100)+'%';
   document.getElementById('v6Counts').textContent=okCount+' of '+SERVICES.length+' running';
-  document.getElementById('v6Temp').textContent=HOST.temp.toFixed(1)+' C';
+  document.getElementById('v6Dot').className='dot'+(okCount===SERVICES.length?'':(SERVICES.some(function(sv){return sv.status==='degraded';})?' warn':' bad'));
   document.getElementById('v6Gauges').innerHTML=gauges.map(function(g){return '<div class="gauge"><div class="hint">'+g[0]+'</div><div class="num">'+g[1]+g[2]+'</div><div class="bar'+(g[1]>80?' hot':'')+'"><i style="width:'+Math.min(100,g[1])+'%"></i></div></div>';}).join('');
   document.getElementById('v6Grid').innerHTML=SERVICES.map(svcCard).join('');
   document.getElementById('v6Lanes').innerHTML=SERVICES.map(function(s){return '<div class="lane"><div class="head"><span>'+s.id+'</span><span>'+s.cpu+'% CPU - '+s.mem+' MB</span></div><div class="bar"><i style="width:'+Math.min(100,s.cpu*6)+'%"></i></div></div>';}).join('');
