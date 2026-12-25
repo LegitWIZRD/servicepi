@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<!-- PROTOTYPE - THROWAWAY. Do not ship. Question: what should the ServicePi dashboard look like? Five radically different variants on one route, switchable via ?variant=1..5 and the floating bottom bar (or Left/Right arrow keys). Mock data only - no API calls. Values are simulated in memory and tick every 3s. Branch: prototype/dashboard-variants. Shared theme tokens below are the groundwork for #161 (configs/web/assets/theme.css + theme.js); the winning variant's palette becomes canonical. CDN allowed by agreement: Chart.js is used by variants 3 and 4 only. -->
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ServicePi Dashboard - PROTOTYPE</title>
+<script>/* early theme: avoid flash of wrong theme */
+(function(){try{var t=localStorage.getItem('servicepi-theme');if(!t)t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.dataset.theme=t;}catch(e){}})();</script>
+<style>
+:root{--bg:#edf2f8;--card:#ffffff;--card2:#f4f7fb;--text:#0f172a;--muted:#475569;--border:#d9e2ef;--accent:#2563eb;--accent2:#06b6d4;--ok:#16a34a;--warn:#d97706;--bad:#dc2626;--radius:14px;--font:-apple-system,'Segoe UI',Roboto,sans-serif;--mono:ui-monospace,'SF Mono',Menlo,Consolas,monospace}
+[data-theme='dark']{--bg:#090f1a;--card:#111a2a;--card2:#0d1624;--text:#e2e8f0;--muted:#94a3b8;--border:#25344d;--accent:#60a5fa;--accent2:#22d3ee}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font)}button{font:inherit;cursor:pointer;background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:999px;padding:8px 14px}
+button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+.topbar{position:sticky;top:0;z-index:20;display:flex;gap:12px;align-items:center;padding:10px 18px;background:var(--card);border-bottom:1px solid var(--border)}
+.topbar b{font-size:1.1rem}.topbar .spacer{flex:1}.mock-badge{background:var(--warn);color:#fff;font-weight:700;font-size:11px;padding:3px 9px;border-radius:999px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--ok);margin-right:6px}.dot.warn{background:var(--warn)}.dot.bad{background:var(--bad)}
+.bar{height:8px;border-radius:99px;background:var(--border);overflow:hidden}.bar>i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width .8s ease}.bar.hot>i{background:linear-gradient(90deg,var(--warn),var(--bad))}
+.view{display:none}.view.active{display:block}
+.proto-switcher{position:fixed;left:50%;transform:translateX(-50%);bottom:16px;z-index:50;display:flex;gap:10px;align-items:center;background:#0f172a;color:#e2e8f0;border:1px solid #334155;border-radius:999px;padding:8px 12px;box-shadow:0 10px 30px rgba(0,0,0,.35);font-family:var(--mono);font-size:13px}
+.proto-switcher button{background:#1e293b;color:#e2e8f0;border-color:#334155}.proto-switcher button:hover{background:#334155}
+.hint{font-size:12px;color:var(--muted)}
+.v1{padding:18px;max-width:1240px;margin:0 auto}.v1 .hero{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-bottom:16px}.v1 .health{font-size:2.4rem;font-weight:800}.v1 .gauges{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:16px}.v1 .gauge{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:14px}.v1 .gauge .num{font-size:1.7rem;font-weight:800}.v1 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}.v1 .svc{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:14px}.v1 .svc h3{margin:0 0 8px}.v1 .svc .meta{color:var(--muted);font-size:12px;margin-top:8px;font-family:var(--mono)}
+.v2 .tabs{display:flex;gap:8px;padding:14px 18px 0}.v2 .tabs button[aria-pressed='true']{background:var(--accent);color:#fff;border-color:var(--accent)}
+.v2 .pane{display:none;padding:18px}.v2 .pane.active{display:block}.v2 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:14px}.v2 .tile{background:var(--card);border:1px solid var(--border);border-radius:18px;padding:22px 16px;text-align:center;cursor:pointer}.v2 .tile:hover{border-color:var(--accent)}.v2 .tile .ico{font-size:2.2rem}.v2 .tile .port{font-family:var(--mono);color:var(--muted);font-size:12px}
+.v2 .stackrow{display:flex;justify-content:space-between;align-items:center;background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;margin-bottom:10px;gap:12px;flex-wrap:wrap}
+.v2 .kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}.v2 .kv div{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:14px}
+.v3{padding:18px;max-width:1100px;margin:0 auto}.v3 .lane{margin:14px 0}.v3 .lane .head{display:flex;justify-content:space-between;font-family:var(--mono);font-size:13px;margin-bottom:6px}
+.v3 .feed{border-left:3px solid var(--border);margin-left:8px;padding-left:16px}.v3 .feed .ev{padding:8px 0}.v3 .feed time{color:var(--muted);font-family:var(--mono);font-size:12px}
+.v4{font-family:var(--mono);font-size:13px;padding:16px}.v4 .cols{display:grid;grid-template-columns:1.4fr 1.2fr 1fr;gap:14px}@media(max-width:900px){.v4 .cols{grid-template-columns:1fr}}
+.v4 .panel{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:12px}.v4 .panel h3{margin:0 0 10px;font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+.v4 table{width:100%;border-collapse:collapse}.v4 td,.v4 th{padding:5px 6px;text-align:left;border-bottom:1px solid var(--border)}.v4 .log{white-space:pre-wrap;color:var(--muted);max-height:340px;overflow:auto}
+.v5{min-height:calc(100vh - 60px);display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:20px;gap:18px}.v5 .big{font-size:clamp(4rem,14vw,10rem);font-weight:900;line-height:1}.v5 .huge{font-size:clamp(2rem,6vw,3.6rem);font-weight:800}.v5 .row{display:flex;gap:28px;flex-wrap:wrap;justify-content:center}.v5 .cell{background:var(--card);border:1px solid var(--border);border-radius:18px;padding:18px 26px}.v5 .dots{display:flex;gap:14px;flex-wrap:wrap;justify-content:center}.v5 .dots span{font-size:14px}
+
+.v6{padding:18px;max-width:1240px;margin:0 auto}.v6 .healthstrip{display:flex;gap:14px;align-items:center;flex-wrap:wrap;background:var(--card);border:1px solid var(--border);border-radius:999px;padding:7px 16px;margin-bottom:14px;font-size:.95rem}
+.v6 .tabs{display:flex;gap:8px;margin-bottom:14px}.v6 .tabs button[aria-pressed='true']{background:var(--accent);color:#fff;border-color:var(--accent)}
+.v6 .pane{display:none}.v6 .pane.active{display:block}.v6 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.v6 .gauges{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:14px}.v6 .gauge{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:14px}.v6 .gauge .num{font-size:1.7rem;font-weight:800}
+.v6 .lane{margin:12px 0}.v6 .lane .head{display:flex;justify-content:space-between;font-family:var(--mono);font-size:13px;margin-bottom:6px}
+.v6 table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.v6 td,.v6 th{padding:7px 10px;text-align:left;border-bottom:1px solid var(--border)}.v6 .kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}.v6 .kv div{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:14px}
+.v6 .feed{border-left:3px solid var(--border);margin-left:8px;padding-left:16px}.v6 .feed .ev{padding:8px 0}.v6 .feed time{color:var(--muted);font-family:var(--mono);font-size:12px}
+.svc{cursor:pointer}.svc .launch{display:inline-block;margin-top:10px;font-weight:600}.svc .internal{color:var(--muted);font-size:12px;margin-top:10px}
+
+.svc .spark{width:100%;height:18px;margin-top:8px;display:block}.svc .spark polyline{fill:none;stroke:var(--accent2);stroke-width:1.5}
+.v6 .attention{display:flex;gap:10px;align-items:center;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;border-radius:var(--radius);padding:10px 14px;margin-bottom:14px}
+[data-theme='dark'] .v6 .attention{background:#2a2113;color:#fbbf24;border-color:#92400e}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body>
+<header class="topbar"><span class="dot"></span><b>ServicePi</b><span class="hint">dashboard prototype</span><span class="spacer"></span><span class="mock-badge">PROTOTYPE - MOCK DATA</span><button id="themeBtn" type="button">Toggle theme</button></header>
+<main>
+<!-- VARIANT 1: MISSION CONTROL -->
+<section class="view v1" data-variant="1" data-name="Mission Control">
+  <div class="hero"><div><div class="health">90%</div><div class="hint">stack health - 9 of 10 services running</div></div><div><div style="font-size:1.4rem;font-weight:800" id="v1Temp">47.2 C</div><div class="hint">SoC temperature (mock)</div></div><div><div style="font-size:1.4rem;font-weight:800">6d 04:12:33</div><div class="hint">host uptime</div></div><div style="flex:1"></div><button class="primary" type="button">Update stack</button><button type="button">Settings</button></div>
+  <div class="gauges" id="v1Gauges"></div>
+  <div class="grid" id="v1Grid"></div>
+  <p class="hint">V1 - glanceable operations board: health hero + host gauges on top, every service as a card.</p>
+</section>
+<!-- VARIANT 2: LAUNCHPAD -->
+<section class="view v2" data-variant="2" data-name="Launchpad">
+  <nav class="tabs" id="v2Tabs">
+    <button type="button" data-pane="launch" aria-pressed="true">Launch</button>
+    <button type="button" data-pane="stack" aria-pressed="false">Stack</button>
+    <button type="button" data-pane="system" aria-pressed="false">System</button>
+    <button type="button" data-pane="sensors" aria-pressed="false">Sensors</button>
+  </nav>
+  <div class="pane active" data-pane="launch"><div class="tiles" id="v2Tiles"></div><p class="hint">V2 - app-grid launchpad: big tiles to open each service, with Stack / System / Sensors as separate navigable panes.</p></div>
+  <div class="pane" data-pane="stack"><h2>Docker stack</h2><div id="v2Stack"></div></div>
+  <div class="pane" data-pane="system"><h2>Host system</h2><div class="kv" id="v2System"></div></div>
+  <div class="pane" data-pane="sensors"><h2>Sensors (IoT API)</h2><div class="kv"><div>Temperature sensor<br><b>22.5 C</b> <span class="hint">pin 4</span></div><div>Humidity sensor<br><b>65.2 %</b> <span class="hint">pin 17</span></div><div>Motion sensor<br><b>No motion</b> <span class="hint">pin 18</span></div></div></div>
+</section>
+<!-- VARIANT 3: OPS RIVER -->
+<section class="view v3" data-variant="3" data-name="Ops River">
+  <h1 style="margin:6px 0">The river - what happened, and what is using the Pi</h1>
+  <canvas id="v3Chart" height="120"></canvas>
+  <h2>Per-service load (swimlanes)</h2><div id="v3Lanes"></div>
+  <h2>Event feed</h2><div class="feed" id="v3Feed"></div>
+  <p class="hint">V3 - a narrative ops view: history chart on top, one swimlane per container, and a chronological feed. Best for why did this happen? questions.</p>
+</section>
+<!-- VARIANT 4: OPS CONSOLE -->
+<section class="view v4" data-variant="4" data-name="Ops Console">
+  <div class="cols">
+    <div class="panel"><h3>services</h3><table><thead><tr><th>service</th><th>status</th><th>cpu</th><th>mem</th><th>restarts</th><th>up</th></tr></thead><tbody id="v4Table"></tbody></table></div>
+    <div class="panel"><h3>host cpu / mem (mock)</h3><canvas id="v4Chart" height="180"></canvas><h3 style="margin-top:18px">host</h3><div id="v4Host"></div></div>
+    <div class="panel"><h3>event log</h3><div class="log" id="v4Log"></div></div>
+  </div>
+  <p class="hint">V4 - dense terminal-style console for keyboard users and small screens. Tables, one chart, raw log. No decoration.</p>
+</section>
+<!-- VARIANT 5: AMBIENT -->
+<section class="view v5" data-variant="5" data-name="Ambient Glance">
+  <div><div class="big">90%</div><div class="hint">stack health</div></div>
+  <div class="row"><div class="cell"><div class="huge" id="v5Temp">47.2 C</div><div class="hint">temperature</div></div><div class="cell"><div class="huge" id="v5Cpu">38%</div><div class="hint">CPU</div></div><div class="cell"><div class="huge" id="v5Mem">61%</div><div class="hint">memory</div></div><div class="cell"><div class="huge">6d 04h</div><div class="hint">uptime</div></div></div>
+  <div class="dots" id="v5Dots"></div>
+  <p class="hint">V5 - wall-display glance: one number per thing, readable from across the room. Minimal by design; switch variants for detail.</p>
+</section>
+
+<!-- VARIANT 6: UNIFIED (feedback hybrid: Mission Control cards + Ops River lanes/feed + Ops Console clarity) -->
+<section class="view v6" data-variant="6" data-name="Unified">
+  <div class="healthstrip"><span class="dot" id="v6Dot"></span><span class="hint">Stack health</span><b id="v6Health">90%</b><span id="v6Counts">9 of 10 running</span><span style="flex:1"></span><span class="hint">uptime</span> <b>6d 04:12:33</b></div>
+  <nav class="tabs" id="v6Tabs">
+    <button type="button" data-pane="overview" aria-pressed="true">Overview</button>
+    <button type="button" data-pane="stack" aria-pressed="false">Stack</button>
+    <button type="button" data-pane="system" aria-pressed="false">System</button>
+    <button type="button" data-pane="events" aria-pressed="false">Events</button>
+    <button type="button" data-pane="sensors" aria-pressed="false">Sensors</button>
+  </nav>
+  <div class="pane active" data-pane="overview"><div class="attention" id="v6Attention"></div><div class="grid" id="v6Grid"></div><p class="hint">V6 Overview - live per-container CPU (Mission Control). Click a card or its Launch button to open the app.</p></div>
+  <div class="pane" data-pane="stack"><h2>Docker stack - swimlanes</h2><div id="v6Lanes"></div><h2>Services table (Ops Console)</h2><table><thead><tr><th>service</th><th>status</th><th>cpu</th><th>mem</th><th>restarts</th><th>up</th></tr></thead><tbody id="v6Table"></tbody></table></div>
+  <div class="pane" data-pane="system"><h2>Host system</h2><canvas id="v6Chart" height="140"></canvas><div class="kv" id="v6System" style="margin-top:14px"></div></div>
+  <div class="pane" data-pane="events"><h2>Event feed</h2><div class="feed" id="v6Feed"></div></div>
+  <div class="pane" data-pane="sensors"><h2>Sensors (IoT API)</h2><div class="kv"><div>Temperature sensor<br><b>22.5 C</b> <span class="hint">pin 4</span></div><div>Humidity sensor<br><b>65.2 %</b> <span class="hint">pin 17</span></div><div>Motion sensor<br><b>No motion</b> <span class="hint">pin 18</span></div></div></div>
+</section>
+</main>
+<div class="proto-switcher" role="navigation" aria-label="Prototype variant switcher">
+  <button type="button" id="prevBtn" aria-label="Previous variant">&lt;</button>
+  <span id="switcherLabel">6 - Unified</span>
+  <button type="button" id="nextBtn" aria-label="Next variant">&gt;</button>
+  <span class="hint" style="color:#94a3b8">?variant=1..5 - Left/Right keys</span>
+</div>
+<script>
+/* MOCK DATA (prototype only - replaced by /api/system/metrics in #162) */
+const SERVICES=[
+ {id:'nginx-proxy',name:'Reverse proxy',icon:'◎',port:80,status:'running',cpu:1.2,mem:22,restarts:0,image:'nginx:latest',started:'6d 4h'},{id:'portainer',name:'Portainer',icon:'▣',port:9000,status:'running',cpu:0.4,mem:61,restarts:0,image:'portainer-ce:latest',started:'6d 4h'},{id:'iot-api',name:'IoT API',icon:'⌁',port:8080,status:'running',cpu:2.8,mem:34,restarts:1,image:'servicepi-iot:local',started:'6d 3h'},{id:'pihole',name:'Pi-hole',icon:'⛨',port:8053,status:'running',cpu:3.1,mem:48,restarts:0,image:'pihole/pihole:latest',started:'6d 4h'},{id:'n8n',name:'n8n',icon:'⚙',port:5678,status:'running',cpu:6.4,mem:112,restarts:0,image:'n8nio/n8n:latest',started:'6d 4h'},{id:'wordpress',name:'WordPress',icon:'✎',port:8081,status:'running',cpu:4.0,mem:98,restarts:2,image:'wordpress:latest',started:'6d 3h'},{id:'openwebui',name:'OpenWebUI',icon:'◈',port:3000,status:'running',cpu:11.9,mem:210,restarts:0,image:'open-webui:latest',started:'6d 4h'},{id:'searxng',name:'SearXNG',icon:'⌕',port:8888,status:'degraded',cpu:0.9,mem:41,restarts:1,image:'searxng/searxng:latest',started:'6d 3h'},{id:'wordpress-db',name:'WordPress DB',icon:'▤',port:'internal',status:'running',cpu:2.2,mem:74,restarts:0,image:'mysql:latest',started:'6d 4h'},{id:'web-backend',name:'Web backend',icon:'⌂',port:'internal',status:'running',cpu:0.2,mem:8,restarts:0,image:'nginx:latest',started:'6d 4h'}];
+let HOST={cpu:38,mem:61,disk:44,temp:47.2,load:'0.82 0.77 0.71',uptime:'6d 04:12:33'};
+function jitter(v,amt,min,max){return Math.max(min,Math.min(max,+(v+(Math.random()*2-1)*amt).toFixed(1)));}
+SERVICES.forEach(function(sv){HIST[sv.id]=Array.from({length:12},function(){return Math.max(.1,sv.cpu+(Math.random()*2-1)*1.5).toFixed(1);});});
+setInterval(function(){HOST.cpu=jitter(HOST.cpu,3,8,92);HOST.mem=jitter(HOST.mem,1.5,30,89);HOST.disk=jitter(HOST.disk,.05,10,97);HOST.temp=jitter(HOST.temp,.4,38,68);SERVICES.forEach(function(s){if(Math.random()<.6)s.cpu=+Math.max(.1,s.cpu+(Math.random()*2-1)*1.2).toFixed(1);});SERVICES.forEach(function(s){if(HIST[s.id]){HIST[s.id].push(s.cpu);if(HIST[s.id].length>12)HIST[s.id].shift();}});renderAll();},3000);
+function statusClass(s){return s==='running'?'':s==='degraded'?'warn':'bad';}
+
+function launchUrl(s){return s.port==='internal'?null:'http://'+location.hostname+':'+s.port;}
+
+var HIST={};
+function sparkSVG(id){var h=HIST[id];if(!h||h.length<2)return '';var max=Math.max.apply(null,h.concat([1]));var pts=h.map(function(v,i){return (i/(h.length-1)*60).toFixed(1)+','+(16-(v/max)*14).toFixed(1);}).join(' ');return '<svg class="spark" viewBox="0 0 60 18" preserveAspectRatio="none" aria-hidden="true"><polyline points="'+pts+'"/></svg>';}
+function svcCard(s){var url=launchUrl(s);return '<article class="svc" tabindex="0"'+(url?' data-launch="'+url+'"':'')+'><h3><span class="dot '+statusClass(s.status)+'"></span>'+s.name+'</h3><div class="bar"><i style="width:'+Math.min(100,s.cpu*6)+'%"></i></div><div style="font-size:.9rem;margin-top:6px">'+s.cpu+'% CPU - '+s.mem+' MB</div><div class="meta" style="color:var(--muted);font-size:12px;margin-top:8px;font-family:var(--mono)">'+s.id+' - :'+s.port+'<br>'+s.image+' - restarts '+s.restarts+'</div>+sparkSVG(s.id)'+(url?'<a class="launch" href="'+url+'" target="_blank" rel="noopener">Launch -&gt;</a>':'<span class="internal">internal only</span>')+'</article>';}
+function renderAll(){
+  document.getElementById('v1Temp').textContent=HOST.temp.toFixed(1)+' C';document.getElementById('v5Temp').textContent=HOST.temp.toFixed(1)+' C';document.getElementById('v5Cpu').textContent=HOST.cpu.toFixed(0)+'%';document.getElementById('v5Mem').textContent=HOST.mem.toFixed(0)+'%';
+  const gauges=[['CPU',HOST.cpu,'%'],['Memory',HOST.mem,'%'],['Disk',HOST.disk,'%'],['Temp',HOST.temp,' C']];document.getElementById('v1Gauges').innerHTML=gauges.map(function(g){return '<div class="gauge"><div class="hint">'+g[0]+'</div><div class="num">'+g[1]+g[2]+'</div><div class="bar'+(g[1]>80?' hot':'')+'"><i style="width:'+Math.min(100,g[1])+'%"></i></div></div>';}).join('');
+  document.getElementById('v1Grid').innerHTML=SERVICES.map(svcCard).join('');
+  document.getElementById('v2Tiles').innerHTML=SERVICES.map(function(s){return '<div class="tile" tabindex="0"><div class="ico">'+s.icon+'</div><b>'+s.name+'</b><br><span class="dot '+statusClass(s.status)+'"></span>'+s.status+'<br><span class="port">:'+s.port+' - '+s.cpu+'% CPU</span></div>';}).join('');
+  document.getElementById('v2Stack').innerHTML=SERVICES.map(function(s){return '<div class="stackrow"><span><span class="dot '+statusClass(s.status)+'"></span><b>'+s.name+'</b> <span class="hint">'+s.id+'</span></span><span>'+s.cpu+'% CPU - '+s.mem+' MB - restarts '+s.restarts+'</span><span class="hint">'+s.image+' - up '+s.started+'</span></div>';}).join('');
+  document.getElementById('v2System').innerHTML=[['CPU',HOST.cpu+'%'],['Memory',HOST.mem+'%'],['Disk',HOST.disk+'%'],['Temperature',HOST.temp.toFixed(1)+' C'],['Load avg',HOST.load],['Uptime',HOST.uptime]].map(function(kv){return '<div><div class="hint">'+kv[0]+'</div><b>'+kv[1]+'</b></div>';}).join('');
+  document.getElementById('v3Lanes').innerHTML=SERVICES.map(function(s){return '<div class="lane"><div class="head"><span>'+s.id+'</span><span>'+s.cpu+'% CPU - '+s.mem+' MB</span></div><div class="bar"><i style="width:'+Math.min(100,s.cpu*6)+'%"></i></div></div>';}).join('');
+  document.getElementById('v4Table').innerHTML=SERVICES.map(function(s){return '<tr><td>'+s.id+'</td><td>'+s.status+'</td><td>'+s.cpu+'</td><td>'+s.mem+'</td><td>'+s.restarts+'</td><td>'+s.started+'</td></tr>';}).join('');
+  document.getElementById('v4Host').innerHTML='cpu '+HOST.cpu+'%  mem '+HOST.mem+'%  disk '+HOST.disk+'%<br>temp '+HOST.temp.toFixed(1)+' C  load '+HOST.load+'<br>uptime '+HOST.uptime;
+  document.getElementById('v5Dots').innerHTML=SERVICES.map(function(s){return '<span><span class="dot '+statusClass(s.status)+'"></span>'+s.name+'</span>';}).join('');
+  // V6 Unified
+  var okCount=SERVICES.filter(function(s){return s.status==='running';}).length;
+  document.getElementById('v6Health').textContent=Math.round(okCount/SERVICES.length*100)+'%';
+  document.getElementById('v6Counts').textContent=okCount+' of '+SERVICES.length+' running';
+  document.getElementById('v6Dot').className='dot'+(okCount===SERVICES.length?'':(SERVICES.some(function(sv){return sv.status==='degraded';})?' warn':' bad'));
+  document.getElementById('v6Grid').innerHTML=SERVICES.map(svcCard).join('');
+  var issues=SERVICES.filter(function(sv){return sv.status!=='running';});
+  var hot=SERVICES.filter(function(sv){return sv.restarts>=2;});
+  var att=document.getElementById('v6Attention');
+  var parts=[];
+  if(issues.length)parts.push(issues.map(function(sv){return sv.name+' ('+sv.status+')';}).join(', '));
+  if(hot.length)parts.push('restarted >=2x: '+hot.map(function(sv){return sv.name;}).join(', '));
+  att.style.display=parts.length?'flex':'none';
+  att.innerHTML=parts.length?'<b>Needs attention:</b><span>'+parts.join(' - ')+'</span>':'';
+
+  document.getElementById('v6Lanes').innerHTML=SERVICES.map(function(s){return '<div class="lane"><div class="head"><span>'+s.id+'</span><span>'+s.cpu+'% CPU - '+s.mem+' MB</span></div><div class="bar"><i style="width:'+Math.min(100,s.cpu*6)+'%"></i></div></div>';}).join('');
+  document.getElementById('v6Table').innerHTML=SERVICES.map(function(s){return '<tr><td>'+s.id+'</td><td>'+s.status+'</td><td>'+s.cpu+'</td><td>'+s.mem+'</td><td>'+s.restarts+'</td><td>'+s.started+'</td></tr>';}).join('');
+  document.getElementById('v6System').innerHTML=[['CPU',HOST.cpu+'%'],['Memory',HOST.mem+'%'],['Disk',HOST.disk+'%'],['Temperature',HOST.temp.toFixed(1)+' C'],['Load avg',HOST.load],['Uptime',HOST.uptime]].map(function(kv){return '<div><div class="hint">'+kv[0]+'</div><b>'+kv[1]+'</b></div>';}).join('');
+}
+document.getElementById('v3Feed').innerHTML=[['04:12','openwebui restarted after image pull (exit 0)'],['03:58','pihole: gravity update completed - 1,204,331 domains'],['03:31','wordpress: DB connection pool warning (recovered)'],['03:12','searxng health check slow - 2.4s (degraded)'],['02:47','iot-api: sensor poll cycle - temp 22.5 C, humidity 65.2%']].map(function(ev){return '<div class="ev"><time>'+ev[0]+'</time> '+ev[1]+'</div>';}).join('');
+document.getElementById('v4Log').textContent=['[04:12:01] openwebui  restarted ok (exit 0)','[03:58:44] pihole     gravity done 1,204,331 domains','[03:31:17] wordpress  db pool warning -> recovered','[03:12:09] searxng   health 2.4s (degraded)','[02:47:55] iot-api    poll temp=22.5C hum=65.2%' ].join('\n');
+const hist=Array.from({length:24},function(_,i){return Math.round(28+Math.sin(i/3)*12+Math.random()*6);});
+function tryChart(id,data,color,fill){try{if(window.Chart){new Chart(document.getElementById(id),{type:'line',data:{labels:Array.from({length:24},function(_,i){return i+':00'}),datasets:[{data:data,borderColor:color,backgroundColor:fill,fill:true,tension:.35,pointRadius:0}]},options:{plugins:{legend:{display:false}},scales:{x:{display:false},y:{min:0,max:100}},animation:false}});}}catch(e){}}
+tryChart('v3Chart',hist,'#2563eb','rgba(37,99,235,.15)');tryChart('v4Chart',hist,'#06b6d4','rgba(6,182,212,.15)');
+document.getElementById('v2Tabs').addEventListener('click',function(e){var b=e.target.closest('button[data-pane]');if(!b)return;document.querySelectorAll('#v2Tabs button').forEach(function(x){x.setAttribute('aria-pressed',x===b?'true':'false');});document.querySelectorAll('.v2 .pane').forEach(function(p){p.classList.toggle('active',p.dataset.pane===b.dataset.pane);});});
+document.getElementById('themeBtn').addEventListener('click',function(){var next=document.documentElement.dataset.theme==='dark'?'light':'dark';document.documentElement.dataset.theme=next;try{localStorage.setItem('servicepi-theme',next);}catch(e){}});
+const VARIANTS=[...document.querySelectorAll('.view')];
+function showVariant(n){var v=VARIANTS.find(function(x){return +x.dataset.variant===n;})||VARIANTS[0];VARIANTS.forEach(function(x){x.classList.toggle('active',x===v);});document.getElementById('switcherLabel').textContent=v.dataset.variant+' - '+v.dataset.name;try{var url=new URL(location.href);url.searchParams.set('variant',v.dataset.variant);history.replaceState(null,'',url);}catch(e){/* file:// or sandboxed iframes: switch anyway */}}
+renderAll();
+const initial=parseInt(new URLSearchParams(location.search).get('variant')||'6',10);showVariant(isNaN(initial)?1:initial);
+function step(d){var cur=parseInt(new URLSearchParams(location.search).get('variant')||'6',10);showVariant(((cur-1+d+VARIANTS.length)%VARIANTS.length)+1);}
+document.getElementById('prevBtn').addEventListener('click',function(){step(-1);});document.getElementById('nextBtn').addEventListener('click',function(){step(1);});
+addEventListener('keydown',function(e){if(e.target.matches('input,textarea,[contenteditable]'))return;if(e.key==='ArrowLeft')step(-1);if(e.key==='ArrowRight')step(1);});
+document.getElementById('v6Feed').innerHTML=[['04:12','openwebui restarted after image pull (exit 0)'],['03:58','pihole: gravity update completed - 1,204,331 domains'],['03:31','wordpress: DB connection pool warning (recovered)'],['03:12','searxng health check slow - 2.4s (degraded)'],['02:47','iot-api: sensor poll cycle - temp 22.5 C, humidity 65.2%']].map(function(ev){return '<div class="ev"><time>'+ev[0]+'</time> '+ev[1]+'</div>';}).join('');
+var v6ChartDone=false;
+document.getElementById('v6Tabs').addEventListener('click',function(e){var b=e.target.closest('button[data-pane]');if(!b)return;document.querySelectorAll('#v6Tabs button').forEach(function(x){x.setAttribute('aria-pressed',x===b?'true':'false');});document.querySelectorAll('.v6 .pane').forEach(function(p){p.classList.toggle('active',p.dataset.pane===b.dataset.pane);});if(b.dataset.pane==='system'&&!v6ChartDone){v6ChartDone=true;tryChart('v6Chart',hist,'#2563eb','rgba(37,99,235,.15)');}});
+document.addEventListener('click',function(e){var card=e.target.closest('[data-launch]');if(!card||e.target.closest('a'))return;window.open(card.dataset.launch,'_blank','noopener');});
+document.addEventListener('keydown',function(e){if(e.key==='Enter'&&e.target.matches&&e.target.matches('[data-launch]')){window.open(e.target.dataset.launch,'_blank','noopener');}});
+
+renderAll();
+</script>
+</body>
+</html>
