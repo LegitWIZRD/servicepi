@@ -169,6 +169,23 @@ check_health() {
     "${COMPOSE_CMD[@]}" $(compose_files) ps
 }
 
+refresh_metrics_collector() {
+    # Opt-in only: install if explicitly requested, refresh if already
+    # enabled (the collector script itself is updated by the git pull).
+    if [ "${SERVICEPI_METRICS:-}" = "1" ]; then
+        log "Installing/updating host metrics collector (SERVICEPI_METRICS=1)..."
+        chmod +x scripts/install-metrics.sh 2>/dev/null || true
+        if ! scripts/install-metrics.sh --yes "$INSTALL_DIR"; then
+            log "Metrics collector install failed; continuing with status-only dashboard."
+        fi
+    elif systemctl is-enabled --quiet servicepi-metrics.timer 2>/dev/null; then
+        log "Metrics collector already installed; refreshing once..."
+        timeout 20 python3 scripts/collect-metrics.py --output configs/iot/system_metrics.json || log "Metrics refresh failed; timer will retry."
+    else
+        log "Host metrics collector not installed (opt-in); skipping."
+    fi
+}
+
 # Main update process
 main() {
     log "Starting ServicePi update process..."
@@ -177,6 +194,7 @@ main() {
     create_backup
     update_repo
     update_containers
+    refresh_metrics_collector
     check_health
     
     success "ServicePi update completed successfully!"
