@@ -134,6 +134,14 @@ systemctl daemon-reload
 systemctl enable servicepi-update.service
 systemctl enable servicepi-update.timer
 
+# Host metrics collector (opt-in, interactive only; see install-metrics.sh)
+if [ -f "$INSTALL_DIR/scripts/install-metrics.sh" ]; then
+    chmod +x "$INSTALL_DIR/scripts/install-metrics.sh"
+    if ! "$INSTALL_DIR/scripts/install-metrics.sh" "$INSTALL_DIR"; then
+        warning "Host metrics collector install failed; dashboard will show HTTP status only. Re-run: sudo $INSTALL_DIR/scripts/install-metrics.sh --yes"
+    fi
+fi
+
 # Configure firewall
 log "Configuring firewall..."
 ufw --force reset
