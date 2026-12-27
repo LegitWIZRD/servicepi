@@ -4,6 +4,7 @@
 #   sudo ./scripts/agent-install.sh [install-dir]
 # Overrides (env): SERVICEPI_TZ, SERVICEPI_PI_IP, SERVICEPI_OLLAMA_URL,
 #   SERVICEPI_SKIP_DOCKER_INSTALL=1 if Docker is already installed.
+#   SERVICEPI_METRICS=1 to also install the host metrics collector (default: off).
 # Never prints generated secrets. Re-running keeps an existing .env.
 set -euo pipefail
 
@@ -73,6 +74,12 @@ if docker compose version >/dev/null 2>&1; then
 else
   docker-compose pull || true
   docker-compose up -d
+fi
+
+# Host metrics collector: unattended installs stay opt-in via env only.
+if [ "${SERVICEPI_METRICS:-0}" = '1' ]; then
+  log 'Installing host metrics collector...'
+  scripts/install-metrics.sh --yes "$INSTALL_DIR" || log 'Metrics collector install failed; continuing with status-only dashboard.'
 fi
 
 log 'Waiting for the dashboard health check...'
