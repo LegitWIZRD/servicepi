@@ -110,7 +110,7 @@ def root():
             '/api/devices',
             '/api/system/info',
             '/api/system/update',
-            '/api/services/status', '/api/settings', '/api/settings/export'
+            '/api/services/status', '/api/system/metrics', '/api/settings', '/api/settings/export'
         ]
     })
 
@@ -383,6 +383,23 @@ def get_services_status():
     resp.headers['Cache-Control'] = 'no-store'
     return resp
 
+
+
+@app.route('/api/system/metrics', methods=['GET'])
+def system_metrics():
+    """Host metrics collected by scripts/collect-metrics.py on the host. The iot-service has no Docker socket, so the collector writes JSON into the configs/iot bind mount (/app/config) and this endpoint serves it read-only. 503 until the first collection runs."""
+    path = Path(os.environ.get('SERVICEPI_METRICS_FILE', '/app/config/system_metrics.json'))
+    try:
+        payload = json.loads(path.read_text(encoding='utf-8'))
+    except FileNotFoundError:
+        return jsonify({'error': 'Metrics not yet collected', 'hint': 'Install scripts/collect-metrics.py on the host (see docs/METRICS.md).'}), 503
+    except (OSError, json.JSONDecodeError):
+        return jsonify({'error': 'Metrics file is unreadable'}), 503
+    if not isinstance(payload, dict):
+        return jsonify({'error': 'Metrics file is unreadable'}), 503
+    resp = jsonify(payload)
+    resp.headers['Cache-Control'] = 'no-store'
+    return resp
 
 
 @app.route('/api/settings', methods=['GET'])
