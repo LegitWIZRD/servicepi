@@ -77,3 +77,51 @@ def test_pihole_dns_rejects_malformed_and_pathological(tmp_path, monkeypatch):
     assert c.put('/api/settings', json={'PIHOLE_DNS': 'not-an-ip'}).status_code == 400
     # Pathological input that backtracked the old nested-quantifier regex.
     assert c.put('/api/settings', json={'PIHOLE_DNS': '.;' * 2000 + '!'}).status_code == 400
+
+
+def test_removed_unsafe_keys_are_rejected(tmp_path, monkeypatch):
+    c, _ = _client(tmp_path, monkeypatch)
+    for key in ('COMPOSE_PROJECT_NAME', 'WORDPRESS_DB_PASSWORD', 'WORDPRESS_DB_ROOT_PASSWORD'):
+        assert c.put('/api/settings', json={key: 'whatever123'}).status_code == 400
+    body = c.get('/api/settings').json
+    for key in ('COMPOSE_PROJECT_NAME', 'WORDPRESS_DB_PASSWORD', 'WORDPRESS_DB_ROOT_PASSWORD'):
+        assert key not in body['settings']
+    # Safe WordPress DB identity keys remain.
+    assert 'WORDPRESS_DB_USER' in body['settings']
+
+
+def test_pending_reports_keys_not_values(tmp_path, monkeypatch):
+    c, _ = _client(tmp_path, monkeypatch, PIHOLE_DNS='1.1.1.1;1.0.0.1')
+    c.put('/api/settings', json={'PIHOLE_DNS': '9.9.9.9;149.112.112.112'})
+    body = c.get('/api/settings').json
+    assert body['pending_count'] == 1
+    assert body['pending'][0]['key'] == 'PIHOLE_DNS' and body['pending'][0]['effect'] == 'restart'
+    assert '9.9.9.9' not in json.dumps(body['pending'])
+    # Runtime keys are never pending.
+    c.put('/api/settings', json={'update_interval': 99})
+    assert [p['key'] for p in c.get('/api/settings').json['pending']] == ['PIHOLE_DNS']
+
+def test_pending_secret_never_leaks_value(tmp_path, monkeypatch):
+    c, _ = _client(tmp_path, monkeypatch)
+    c.put('/api/settings', json={'OPENWEBUI_SECRET_KEY': 'staged-secret-value-123'})
+    body = c.get('/api/settings').json
+    assert body['pending_count'] == 1
+    assert 'staged-secret-value-123' not in json.dumps(body)
+
+def test_secret_rotation_notes_present(tmp_path, monkeypatch):
+    c, _ = _client(tmp_path, monkeypatch)
+    body = c.get('/api/settings').json
+    assert 'invalidates all OpenWebUI sessions' in body['settings']['OPENWEBUI_SECRET_KEY']['rotation']
+    assert 'locks Settings' in body['settings']['ADMIN_TOKEN']['rotation']
+    assert 'Pi-hole admin password' in body['settings']['PIHOLE_PASSWORD']['rotation']
+
+def test_apply_settings_env_keys_match_schema_restart_keys():
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    import settings_store
+    script = (Path(__file__).resolve().parents[3] / 'scripts' / 'apply-settings.sh').read_text()
+    block = script.split('ENV_KEYS = {', 1)[1].split('}', 1)[0]
+    import re
+    script_keys = set(re.findall(r"'([A-Z0-9_]+)'", block))
+    expected = {k for k, d in settings_store.SCHEMA.items() if d['effect'] == 'restart'}
+    assert script_keys == expected
