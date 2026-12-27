@@ -103,6 +103,15 @@ EOF
     fi
 }
 
+remove_metrics_collector() {
+    log "Removing ServicePi host metrics collector..."
+    systemctl disable --now servicepi-metrics.timer >/dev/null 2>&1 || true
+    systemctl disable --now servicepi-metrics.service >/dev/null 2>&1 || true
+    rm -f /etc/systemd/system/servicepi-metrics.service /etc/systemd/system/servicepi-metrics.timer
+    systemctl daemon-reload
+    success "Host metrics collector removed"
+}
+
 remove_update_services() {
     log "Removing ServicePi update service..."
     systemctl disable --now servicepi-update.timer >/dev/null 2>&1 || true
@@ -278,6 +287,7 @@ PY
 partial_uninstall() {
     log "Performing partial uninstall (data will be preserved)..."
     stop_containers false
+    remove_metrics_collector
     remove_update_services
     success "Partial uninstall complete"
     echo "ServicePi data and installation files were left intact in $INSTALL_DIR"
@@ -300,6 +310,7 @@ full_uninstall() {
     fi
     stop_containers true
     remove_containers_by_name
+    remove_metrics_collector
     remove_update_services
     remove_installation
     remove_service_user
