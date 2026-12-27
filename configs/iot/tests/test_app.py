@@ -81,6 +81,26 @@ def test_update_requires_token_when_configured():
     assert r.status_code == 202 and r.json['status'] == 'accepted'
 
 
+def test_system_metrics_503_when_no_collector_file(tmp_path, monkeypatch):
+    monkeypatch.setenv('SERVICEPI_METRICS_FILE', str(tmp_path / 'missing.json'))
+    mod = load_app(API_PORT='18080')
+    r = mod.app.test_client().get('/api/system/metrics')
+    assert r.status_code == 503 and 'not yet collected' in r.json['error']
+
+
+def test_system_metrics_serves_collector_file(tmp_path, monkeypatch):
+    payload = {'host': {'cpu_percent': 12.5, 'mem_percent': 40.0}, 'containers': [{'name': 'servicepi-pihole', 'cpu_percent': 3.1, 'restarts': 2}]}
+    metrics_file = tmp_path / 'system_metrics.json'
+    metrics_file.write_text('\n'.join(['{', '  "host": {"cpu_percent": 12.5, "mem_percent": 40.0},', '  "containers": [{"name": "servicepi-pihole", "cpu_percent": 3.1, "restarts": 2}]', '}']) + '\n')
+    monkeypatch.setenv('SERVICEPI_METRICS_FILE', str(metrics_file))
+    mod = load_app(API_PORT='18080')
+    r = mod.app.test_client().get('/api/system/metrics')
+    assert r.status_code == 200 and r.headers['Cache-Control'] == 'no-store'
+    assert r.json['host']['cpu_percent'] == 12.5
+    assert r.json['containers'][0]['restarts'] == 2
+    assert payload['containers'][0]['name'] == 'servicepi-pihole'
+
+
 def test_update_unconfigured_is_401():
     import os
     os.environ.pop('ADMIN_TOKEN', None)
