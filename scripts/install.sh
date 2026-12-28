@@ -69,6 +69,14 @@ else
     git clone "$REPO_URL" "$INSTALL_DIR"
 fi
 
+# Provision .env BEFORE any docker compose invocation: docker-compose.yml
+# requires five secrets (${VAR:?}) and fails if .env is missing/empty.
+# ensure-env.sh is idempotent -- existing values are kept, only
+# missing/empty/placeholder required values are generated, never printed.
+log "Provisioning .env (required secrets are generated, not printed)..."
+chmod +x "$INSTALL_DIR/scripts/ensure-env.sh"
+"$INSTALL_DIR/scripts/ensure-env.sh" "$INSTALL_DIR"
+
 # Set up NVMe storage for Docker (before starting Docker service)
 log "Setting up NVMe storage for Docker containers..."
 if [ -f "$INSTALL_DIR/scripts/setup-nvme-storage.sh" ]; then
@@ -129,10 +137,10 @@ Persistent=true
 WantedBy=timers.target
 EOF
 
-# Enable services
+# Reload units now, but do NOT enable the daily update timer yet: if the
+# first deploy below fails, an enabled timer would retry against a
+# half-installed stack. Enable both only after a successful deploy.
 systemctl daemon-reload
-systemctl enable servicepi-update.service
-systemctl enable servicepi-update.timer
 
 # Host metrics collector (opt-in, interactive only; see install-metrics.sh)
 if [ -f "$INSTALL_DIR/scripts/install-metrics.sh" ]; then
@@ -162,17 +170,32 @@ ufw allow 8888/tcp  # HTTP for SearXNG
 ufw --force enable
 
 # Initial deployment
+# Prefer docker compose (v2); fall back to the legacy binary.
+if docker compose version >/dev/null 2>&1; then
+    COMPOSE_CMD=(docker compose)
+else
+    COMPOSE_CMD=(docker-compose)
+fi
 log "Starting initial deployment..."
 cd "$INSTALL_DIR"
-docker-compose pull
-docker-compose up -d
+# Validate interpolation first: a bad/missing required variable must fail
+# here, before pull/up, not mid-deploy.
+if ! "${COMPOSE_CMD[@]}" --env-file .env config -q; then
+    error "docker compose config validation failed. Check required values in $INSTALL_DIR/.env (see .env.example)."
+fi
+"${COMPOSE_CMD[@]}" --env-file .env pull
+"${COMPOSE_CMD[@]}" --env-file .env up -d
 
 # Wait for services to start
 sleep 10
 
 # Check status
 log "Checking service status..."
-docker-compose ps
+"${COMPOSE_CMD[@]}" --env-file .env ps
+
+# First deploy succeeded -- now enable the daily update service/timer.
+systemctl enable servicepi-update.service
+systemctl enable servicepi-update.timer
 
 TAILSCALE_AVAILABLE=false
 if command -v tailscale &>/dev/null; then
@@ -203,14 +226,14 @@ echo ""
 echo "📝 Next steps:"
 echo "  1. Access the web dashboard to verify installation"
 echo "  2. Configure Portainer (first-time setup)"
-echo "  3. Configure Pi-hole admin (password: set via PIHOLE_PASSWORD or default 'servicepi')"
+echo "  3. Configure Pi-hole admin (password generated into $INSTALL_DIR/.env -- check PIHOLE_PASSWORD there; never printed)"
 echo "  4. Complete WordPress setup at http://$(hostname -I | awk '{print $1}'):8081"
-echo "  5. Enable Pi-hole DNS by uncommenting ports in docker-compose.yml (lines 89-90)"
-echo "  6. After enabling, uncomment firewall rules for port 53 in this script and rerun"
+echo "  5. Enable Pi-hole DNS: sudo $INSTALL_DIR/scripts/enable-pihole-dns.sh (publishes :53 via docker-compose.pihole-dns.yml)"
+echo "  6. Generated secrets (Pi-hole password, ADMIN_TOKEN, WordPress DB passwords) are in $INSTALL_DIR/.env (mode 600) -- read them there, never from logs"
 echo "  7. Set your device's DNS to $(hostname -I | awk '{print $1}') to use Pi-hole ad blocking"
 echo "  8. Update configs/pihole/custom.list with your Pi's IP for .local domain resolution"
 echo "  9. Customize services in docker-compose.yml as needed"
-echo "  10. Set up automatic updates with 'sudo systemctl enable --now servicepi-update.timer'"
+echo "  10. Automatic updates are already enabled (daily timer; manual update: sudo $INSTALL_DIR/scripts/update-pi.sh)"
 if [ "$TAILSCALE_AVAILABLE" = true ]; then
     echo "  11. Optional: Set up Tailscale remote access: run 'sudo tailscale up' (if needed), then"
     echo "      run: sudo $INSTALL_DIR/scripts/setup-tailscale-certs.sh  (see docs/TAILSCALE_SETUP.md)"
