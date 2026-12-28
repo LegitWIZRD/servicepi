@@ -10,6 +10,9 @@ NVME_MOUNT_POINT="/opt/docker-storage"
 DOCKER_DATA_ROOT="$NVME_MOUNT_POINT/docker"
 DOCKER_DAEMON_CONFIG="/etc/docker/daemon.json"
 
+FOLDER_PATH=""
+FOLDER_ASSUME_YES=false
+
 # Colors for output
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -208,6 +211,7 @@ configure_docker() {
         log "Backed up existing Docker daemon config"
     fi
     
+    mkdir -p "$(dirname -- "$DOCKER_DAEMON_CONFIG")"
     # Create new daemon config
     cat > "$DOCKER_DAEMON_CONFIG" << EOF
 {
@@ -239,20 +243,86 @@ set_permissions() {
     success "Permissions set"
 }
 
+# Folder fallback: use an existing directory as the Docker data root.
+# No formatting, no fstab entry, no fixed-size file: Docker writes into
+# <folder>/docker and the data grows with app usage up to the capacity
+# of the filesystem the folder lives on.
+validate_folder_path() {
+    local folder="$1"
+    if [ -z "$folder" ]; then error "Folder path is required (use --folder PATH)"; fi
+    case "$folder" in
+        /*) ;;
+        *) error "Folder path must be absolute: $folder" ;;
+    esac
+    while [ "$folder" != "/" ] && [[ "$folder" == */ ]]; do folder="${folder%/}"; done
+    case "$folder" in
+        /|/boot|/etc|/var|/usr|/home|/root|/opt|/var/lib|/var/lib/docker|/opt/servicepi)
+            error "Refusing to use $folder as Docker storage: system directory" ;;
+        /opt/servicepi/*)
+            error "Refusing to use a folder inside the ServicePi checkout: $folder" ;;
+    esac
+    if [ -e "$folder" ] && [ ! -d "$folder" ]; then error "$folder exists and is not a directory"; fi
+    if [ -L "$folder" ]; then error "$folder is a symlink; point at a real directory"; fi
+    local check_dir="$folder"
+    if [ ! -d "$folder" ]; then
+        check_dir="$(dirname -- "$folder")"
+        if [ ! -d "$check_dir" ]; then error "Parent directory $check_dir does not exist; choose an existing folder"; fi
+    fi
+    local avail_kib
+    avail_kib=$(df -Pk "$check_dir" | awk 'NR==2 {print $4}')
+    if [ -z "$avail_kib" ] || [ "$avail_kib" -lt 2097152 ]; then error "Less than 2 GiB free at $check_dir"; fi
+    if [ "$avail_kib" -lt 10485760 ]; then warning "Less than 10 GiB free at $check_dir: Docker data grows with app usage up to the filesystem limit"; fi
+    local root_src folder_src
+    root_src=$(findmnt -n -o SOURCE / 2>/dev/null || true)
+    folder_src=$(findmnt -n -o SOURCE "$check_dir" 2>/dev/null || true)
+    if [ -n "$root_src" ] && [ "$root_src" = "$folder_src" ]; then warning "Folder is on the same filesystem as the system root ($root_src): Docker data can fill the root filesystem"; fi
+    FOLDER_PATH="$folder"
+}
+
+setup_folder_storage() {
+    validate_folder_path "$1"
+    local target="$FOLDER_PATH"
+    log "Folder storage (no formatting, no fstab entry):"
+    log "  - Folder: $target"
+    log "  - Docker data root: $target/docker"
+    log "  - Data grows with app usage up to the filesystem capacity; no fixed size is reserved."
+    if [ "$FOLDER_ASSUME_YES" != true ]; then
+        echo -n "Use $target as Docker storage? (yes/no): "
+        read -r response
+        if [[ "$response" != "yes" ]]; then log "Folder storage cancelled by user"; exit 0; fi
+    fi
+    mkdir -p "$target"
+    DOCKER_DATA_ROOT="$target/docker"
+    NVME_MOUNT_POINT="$target"
+    configure_docker
+    mkdir -p "$DOCKER_DATA_ROOT"
+    chmod 755 "$DOCKER_DATA_ROOT"
+    success "Folder storage configured: $DOCKER_DATA_ROOT"
+    warning "Note: Docker service will need to be restarted to use the new storage location"
+}
+
 # Main function
 main() {
     local dry_run=false
     local skip_format=false
-    
+    local folder_path="${SERVICEPI_STORAGE_FOLDER:-}"
+
     # Parse arguments
-    for arg in "$@"; do
-        case "$arg" in
+    while [ $# -gt 0 ]; do
+        case "$1" in
             --dry-run)
-                dry_run=true
-                ;;
+                dry_run=true; shift ;;
             --no-format)
-                skip_format=true
-                ;;
+                skip_format=true; shift ;;
+            --yes)
+                FOLDER_ASSUME_YES=true; shift ;;
+            --folder)
+                if [ $# -lt 2 ] || [[ "$2" == --* ]]; then error "--folder requires a path, e.g. --folder /mnt/data/servicepi"; fi
+                folder_path="$2"; shift 2 ;;
+            --folder=*)
+                folder_path="${1#--folder=}"; shift ;;
+            *)
+                error "Unknown option: $1" ;;
         esac
     done
     
@@ -262,10 +332,32 @@ main() {
         warning "DRY RUN MODE - No changes will be made"
     fi
     
-    check_root
+    # Dry runs change nothing, so they do not need root.
+    if [ "$dry_run" != true ]; then check_root; fi
     
+    if [ -n "$folder_path" ]; then
+        if [ "$dry_run" = true ]; then
+            validate_folder_path "$folder_path"
+            success "DRY RUN: Would configure Docker data root at $FOLDER_PATH/docker (no formatting, no fstab entry)"
+            exit 0
+        fi
+        setup_folder_storage "$folder_path"
+        exit 0
+    fi
+
     if ! detect_nvme_drives; then
-        log "No additional NVMe drives found - skipping NVMe setup"
+        if [ "$dry_run" = true ]; then
+            log "No additional NVMe drives found - skipping NVMe setup"
+            log "Folder fallback available: $0 --folder /path/to/folder (see --help)"
+            exit 0
+        fi
+        echo -n "No spare NVMe drive found. Use a folder as Docker storage instead? Enter an absolute folder path, or press Enter to keep default Docker storage: "
+        read -r folder_path || folder_path=""
+        if [ -n "$folder_path" ]; then
+            setup_folder_storage "$folder_path"
+            exit 0
+        fi
+        log "Keeping default Docker storage location"
         exit 0
     fi
     
@@ -328,6 +420,9 @@ case "${1:-}" in
         echo "  (no args)      Run interactive NVMe setup"
         echo "  --dry-run      Show what would be done without making changes"
         echo "  --no-format    Skip drive formatting (manual setup required)"
+        echo "  --folder PATH     Use PATH as Docker storage (no formatting; data grows to filesystem capacity)"
+        echo "  --yes             Accept the folder prompt without asking"
+        echo "  SERVICEPI_STORAGE_FOLDER=/path -- same as --folder (install-time fallback)"
         echo "  help, -h       Show this help message"
         echo ""
         echo "This script will:"

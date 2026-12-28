@@ -17,7 +17,7 @@ ServicePi provides a complete infrastructure-as-code solution for running Docker
 - 🔁 **N8N workflow automation** for integrations and automation
 - 🤖 **OpenWebUI** for Large Language Model (LLM) interactions
 - 🔍 **SearXNG** privacy-respecting metasearch engine with OpenWebUI integration
-- 📝 **WordPress** (optional) for user-friendly service directories
+- 📝 **WordPress** (enabled by default) for user-friendly service directories
 - 🌐 **Domain name resolution** with .local domain support
 - 🚀 **One-command deployment** and updates
 - 📝 **Configuration management** for all services
@@ -25,6 +25,10 @@ ServicePi provides a complete infrastructure-as-code solution for running Docker
 - 🌐 **Reverse proxy** with domain-based routing
 - 🔗 **Inter-service communication** capabilities
 - 💾 **NVMe storage setup** for optimal container performance
+- 📁 **Settings page** for changing timezone, DNS, URLs and passwords without editing files
+- 📊 **Host metrics** (opt-in collector) for CPU/memory in the unified dashboard
+- 🤖 **Agent-friendly installer** (`scripts/agent-install.sh`) for unattended, secret-safe setup
+- 📂 **Folder storage fallback** when no spare NVMe drive is available
 
 ## Quick Start
 
@@ -48,17 +52,17 @@ sudo ./scripts/install.sh
 
 **After Installation:**
 
+The installer provisions `/opt/servicepi/.env` before deploying: `scripts/ensure-env.sh` copies `.env.example` and generates random values for every required secret (Pi-hole, WordPress DB, OpenWebUI, SearXNG, plus `ADMIN_TOKEN`). Secrets are never printed and the file is mode `0600`.
+
 ```bash
-# Navigate to installation directory
-cd /opt/servicepi
+# Read the generated values (Pi-hole password, ADMIN_TOKEN, WordPress DB passwords)
+sudo grep -E '^(PIHOLE_PASSWORD|ADMIN_TOKEN|WORDPRESS_DB_.*PASSWORD)=' /opt/servicepi/.env
 
-# Copy and configure environment variables
-sudo cp .env.example .env
-sudo nano .env
-
-# IMPORTANT: Change default passwords in .env file
-# Especially PIHOLE_PASSWORD - do NOT use the default 'servicepi' password!
+# Optional: change a value by hand, then restart the affected service
+sudo nano /opt/servicepi/.env
 ```
+
+Prefer unattended setup? `SERVICEPI_TZ=America/Chicago sudo ./scripts/agent-install.sh` does the same provisioning without prompts (see `docs/AGENT_INSTALL_PROMPT.md`).
 
 For complete installation instructions with security best practices, see [INSTALL.md](INSTALL.md).
 
@@ -79,18 +83,21 @@ After installation, access your services via HTTP using IP addresses or local do
 
 ⚠️ **Security Warning**: These services are HTTP-only and should ONLY be accessible on your trusted local network. Do NOT expose them directly to the internet. For remote access, use a VPN (WireGuard, Tailscale) or SSH tunnel.
 
-**Pi-hole DNS**: To enable network-wide ad blocking, uncomment the DNS ports in `docker-compose.yml` (lines 102-103) and point your devices to `your-pi-ip` as their DNS server.
+**Pi-hole DNS**: To enable network-wide ad blocking, run `sudo scripts/enable-pihole-dns.sh` once (publishes :53 via the tracked `docker-compose.pihole-dns.yml` override, which `update-pi.sh` applies automatically), then point your devices at `your-pi-ip` as their DNS server.
 
 **Local Domain Names**: To use `.local` domain names:
 1. Edit `/opt/servicepi/configs/pihole/custom.list` and replace `<YOUR_PI_IP>` with your actual Pi IP address
-2. Restart Pi-hole: `docker-compose -f /opt/servicepi/docker-compose.yml restart pihole`
+2. Restart Pi-hole: `docker compose -f /opt/servicepi/docker-compose.yml -f /opt/servicepi/docker-compose.pihole-dns.yml restart pihole`
 3. Configure your devices to use your Pi as their DNS server (see Pi-hole section below)
 
 ### 3. Configure Services
 
 Edit the configuration files in `/opt/servicepi/configs/` to customize your services:
 
-- `configs/nginx/default.conf` - Web server configuration
+- `configs/nginx/proxy/default.conf` - Reverse-proxy routing (dashboard, API, all services)
+- `configs/nginx/backend/default.conf` - Static dashboard server (internal)
+- `configs/searxng/settings.yml` - SearXNG engine configuration
+- `configs/web/settings.html` - Settings page (timezone, DNS, URLs, passwords)
 - `configs/web/index.html` - Dashboard content
 - `configs/iot/config.ini` - IoT service settings
 - `configs/pihole/adlists.list` - Pi-hole blocklists
@@ -100,20 +107,28 @@ Edit the configuration files in `/opt/servicepi/configs/` to customize your serv
 
 ```
 servicepi/
-├── .github/workflows/    # CI/CD pipeline configuration
-│   └── ci-cd.yml        # GitHub Actions workflow
+├── .github/workflows/    # CI/CD: validate, security scan, test deploy, weekly container check
 ├── configs/             # Service configuration files
-│   ├── nginx/          # Nginx web server config
-│   ├── web/            # Web dashboard files
-│   ├── iot/            # IoT service configuration
-│   └── pihole/         # Pi-hole blocklists and DNS config
+│   ├── nginx/          # Reverse proxy (proxy/) and static backend (backend/)
+│   ├── web/            # Unified dashboard, settings page, shared theme
+│   ├── iot/            # IoT API (Flask), settings store, tests
+│   ├── pihole/         # Pi-hole blocklists and custom DNS entries
+│   └── searxng/        # SearXNG settings
 ├── scripts/            # Deployment and management scripts
-│   ├── install.sh      # Initial installation script
-│   ├── uninstall.sh    # Uninstall script
-│   └── update-pi.sh    # Update deployment script
-├── docker-compose.yml  # Main service orchestration
-├── .gitignore         # Git ignore rules
-└── README.md          # This file
+│   ├── install.sh      # Interactive installation
+│   ├── agent-install.sh # Unattended, secret-safe installation
+│   ├── update-pi.sh    # Update deployment script
+│   ├── ensure-env.sh    # .env provisioning (shared by all installers)
+│   ├── enable-pihole-dns.sh
+│   ├── apply-settings.sh
+│   ├── collect-metrics.py / install-metrics.sh
+│   └── uninstall.sh
+├── docs/               # SETTINGS.md, METRICS.md, TAILSCALE_SETUP.md, ...
+├── docker-compose.yml  # Main service orchestration (images use :latest)
+├── docker-compose.pihole-dns.yml  # Optional :53 override
+├── .env.example        # Template for .env (secrets are generated, not shipped)
+├── LICENSE             # MIT
+└── README.md           # This file
 ```
 
 ## Services Included
@@ -123,16 +138,18 @@ servicepi/
 #### Reverse Proxy (Nginx)
 - Centralized routing for all services
 - Domain name resolution support (.local domains)
-- Security headers and CORS support
+- Security headers; CORS is handled by the IoT API (`CORS_ORIGINS` in `.env`), not by nginx
 - CSRF token and cookie forwarding for Portainer
 - WebSocket support for real-time updates
 
 #### Web Dashboard
-- Main dashboard
-- Service status monitoring
-- API access interface
-- Health monitoring endpoints
 
+The unified dashboard (Overview / Stack / System / Events / Sensors tabs) shows live service health from `/api/services/status`, host and per-container CPU/memory from `/api/system/metrics`, and recent status changes.
+
+- Service cards with launch links, CPU bars and sparklines
+- Host system panel with CPU history chart
+- **Settings page** (`/settings.html`): change timezone, Pi-hole DNS, URLs and passwords without editing files. Restart-type changes are staged and applied on the host by `scripts/apply-settings.sh` — see [docs/SETTINGS.md](docs/SETTINGS.md).
+- **Host metrics collector** (opt-in): `scripts/collect-metrics.py` runs on the host and writes JSON the API serves read-only. Install with `SERVICEPI_METRICS=1 sudo scripts/install-metrics.sh --yes` (or `SERVICEPI_METRICS=1` on `agent-install.sh`) — see [docs/METRICS.md](docs/METRICS.md). Without it, the dashboard shows HTTP status only.
 #### Container Management (Portainer)
 - Web-based Docker management interface
 - Monitor container status and logs
@@ -154,7 +171,7 @@ servicepi/
 - Query logging and statistics
 - Blacklist/whitelist management
 
-Access Pi-hole admin at `http://your-pi-ip:8053/admin` or `http://pihole.local:8053/admin`. To enable DNS blocking, uncomment port 53 mappings in `docker-compose.yml` and configure your devices to use your Pi's IP address as their DNS server.
+Access Pi-hole admin at `http://your-pi-ip:8053/admin` or `http://pihole.local:8053/admin`. To enable DNS blocking, run `sudo scripts/enable-pihole-dns.sh` once and configure your devices to use your Pi's IP address as their DNS server.
 
 #### N8N Workflow Automation
 - Powerful workflow automation and integration platform
@@ -206,8 +223,9 @@ Access OpenWebUI at `http://your-pi-ip:3000/` or `http://openwebui.local:3000/`.
 SearXNG is configured via `.env` variables and `configs/searxng/settings.yml`:
 
 ```bash
-# Secret key for session encryption (CHANGE THIS!)
-SEARXNG_SECRET_KEY=your-random-secret-key
+# Secret key for session encryption (generated into .env by ensure-env.sh;
+# set a custom value only if you are managing .env by hand)
+SEARXNG_SECRET_KEY=
 
 # External base URL (optional - for proper link generation)
 SEARXNG_BASE_URL=http://192.168.1.100:8888/
@@ -240,12 +258,7 @@ Access SearXNG directly at `http://your-pi-ip:8888/` or `http://searxng.local:88
 
 **Configuration:**
 
-1. **Update passwords in `.env` file** (IMPORTANT - change from defaults!):
-   ```bash
-   sudo nano /opt/servicepi/.env
-   # Change: WORDPRESS_DB_PASSWORD, WORDPRESS_DB_ROOT_PASSWORD
-   ```
-
+1. **Check the generated database passwords**: `install.sh` / `update-pi.sh` generate them into `/opt/servicepi/.env` (mode `0600`) via `scripts/ensure-env.sh`. Change them there if you want custom values, then restart the WordPress services.
 2. **Complete WordPress setup:** Access at `http://your-pi-ip:8081/` and follow the installation wizard.
 
 3. **Create your dashboard:** Use WordPress to build a custom landing page with service links and documentation.
@@ -263,7 +276,7 @@ The GitHub Actions workflow automatically:
 
 ### Automatic Updates
 
-Enable automatic daily updates:
+`install.sh` enables the daily timer only after a successful first deploy. If it is not enabled, enable it manually:
 
 ```bash
 sudo systemctl enable --now servicepi-update.timer
@@ -277,76 +290,26 @@ Update your Pi services manually:
 sudo /opt/servicepi/scripts/update-pi.sh
 ```
 
-### Automated Container Version Updates
+### Container Updates: `:latest` + Dependabot
 
-ServicePi includes automated systems to keep your containers up to date:
+All images in `docker-compose.yml` use `:latest`, so `sudo /opt/servicepi/scripts/update-pi.sh` (or the daily timer) pulls the newest releases on each update. There is no pinned-version workflow to keep in sync.
 
-#### 1. Automated Version Checking (Recommended)
+**Dependabot** (`.github/dependabot.yml`) proposes weekly pull requests for Docker images, IoT Python dependencies, and GitHub Actions — review and merge those PRs. Review changes before merging; test on a dev Pi first if possible.
 
-A GitHub Actions workflow runs **weekly on Mondays at 09:00 UTC** to check for new container versions:
-
-- **Checks** Docker Hub and GitHub Container Registry for latest LTS versions
-- **Creates issues** automatically when updates are available
-- **Assigns to Copilot** for automated PR creation
-- **Prevents duplicate issues** by updating existing open issues
-
-The workflow checks these containers:
-- Portainer
-- n8n
-- Pi-hole
-
-You can also trigger the check manually from the Actions tab in your GitHub repository.
-
-#### 2. Dependabot Integration
-
-Dependabot is enabled to automatically:
-- Monitor Docker images in `docker-compose.yml`
-- Monitor Python dependencies in IoT service
-- Monitor GitHub Actions versions
-- Create pull requests for updates weekly
-
-Configure Dependabot settings in `.github/dependabot.yml`.
-
-### Manual Container Updates
-
-Docker images are pinned to specific versions for reproducibility and security. To update to newer versions manually:
-
-1. **Review the latest versions**:
-   - Nginx: Check [Docker Hub - nginx](https://hub.docker.com/_/nginx/tags?page=1&name=alpine)
-   - Portainer: Check [Docker Hub - portainer-ce](https://hub.docker.com/r/portainer/portainer-ce/tags)
-   - Pi-hole: Check [Docker Hub - pihole](https://hub.docker.com/r/pihole/pihole/tags)
-   - n8n: Check [Docker Hub - n8n](https://hub.docker.com/r/n8nio/n8n/tags)
-
-2. **Update docker-compose.yml**:
-   ```bash
-   sudo nano /opt/servicepi/docker-compose.yml
-   # Update image tags to new versions
-   ```
-
-3. **Pull new images and restart**:
-   ```bash
-   cd /opt/servicepi
-   sudo docker-compose pull
-   sudo docker-compose up -d
-   ```
-
-4. **Verify services are running**:
-   ```bash
-   sudo docker-compose ps
-   ```
-
-**Recommendation**: The automated systems handle most updates, but always review changes before merging. Test updates in a non-production environment first if possible.
+`container-version-check.yml` (weekly, Mondays 09:00 UTC) is a legacy pin-watcher: it only acts on images with an explicit pinned tag, so it currently finds nothing to do while images stay on `:latest`. Pin an individual image in `docker-compose.yml` if you want that workflow to manage it.
 
 ## Configuration
 
 ### Environment Variables
 
-Create a `.env` file in the installation directory for environment-specific settings:
+Do not hand-copy `.env.example` to `.env`: `scripts/ensure-env.sh` (run by `install.sh`, `update-pi.sh` and `agent-install.sh`) creates `.env` and generates random values for the five compose-required secrets — `PIHOLE_PASSWORD`, `WORDPRESS_DB_PASSWORD`, `WORDPRESS_DB_ROOT_PASSWORD`, `OPENWEBUI_SECRET_KEY`, `SEARXNG_SECRET_KEY` — plus `ADMIN_TOKEN` on fresh installs. Updates backfill only missing/empty values and never rotate live secrets. Edit `.env` directly for non-secret settings, or use the Settings page (`/settings.html`) for the common ones.
 
 ```bash
-# Example .env file
-COMPOSE_PROJECT_NAME=servicepi
-TZ=America/New_York
+# Inspect the generated values (mode 0600; never printed by the scripts)
+sudo grep -E '^(PIHOLE_PASSWORD|ADMIN_TOKEN)=' /opt/servicepi/.env
+
+# Full template with every supported variable and defaults
+sudo nano /opt/servicepi/.env.example
 ```
 
 ### NVMe Storage Setup
@@ -384,6 +347,23 @@ sudo /opt/servicepi/scripts/setup-nvme-storage.sh help
 - **Capacity**: Utilize full capacity of additional NVMe drives
 - **Reliability**: Reduces wear on the primary OS drive
 
+#### No spare NVMe drive? Use a folder instead
+
+If the Pi has no spare NVMe drive, point Docker at a folder of your choice:
+
+```bash
+# Interactive: prompted when no spare NVMe is found
+sudo /opt/servicepi/scripts/setup-nvme-storage.sh
+
+# Explicit (no prompt):
+sudo /opt/servicepi/scripts/setup-nvme-storage.sh --folder /mnt/data/servicepi --yes
+
+# Or set it at install time:
+SERVICEPI_STORAGE_FOLDER=/mnt/data/servicepi sudo /opt/servicepi/scripts/install.sh
+```
+
+Docker then uses `<folder>/docker` as its data root. Nothing is formatted and no `/etc/fstab` entry is added, and there is **no fixed-size file**: data grows with app usage up to the capacity of the filesystem the folder lives on. Restart Docker afterwards (`systemctl restart docker`) if it was already running. The script refuses system directories and the ServicePi checkout, requires at least 2 GiB free, and warns if the folder shares the system root filesystem (Docker data can then fill the root). Full uninstall cleans the daemon config only — your folder is never unmounted or reformatted.
+
 ### Custom Services
 
 Add your own services by editing `docker-compose.yml`:
@@ -418,19 +398,19 @@ For comprehensive security information, see [SECURITY.md](SECURITY.md).
 
 ### Security Features
 
-- **Firewall**: UFW configured to allow only necessary ports (SSH, HTTP services, DNS)
-- **User isolation**: Services run under dedicated `servicepi` user account
+- **Firewall**: UFW configured to allow only necessary ports (SSH and HTTP services; DNS :53 is off by default and enabled via `scripts/enable-pihole-dns.sh`)
+- **User isolation**: The checkout is owned by a dedicated `servicepi` user account (containers and `update-pi.sh` run as root)
 - **Vulnerability scanning**: Automated security scans in CI/CD pipeline
 - **Regular updates**: Automatic system and container updates
 - **Network filtering**: Pi-hole provides DNS-level ad and malware blocking
-- **Secret management**: `.env` files are git-ignored by default
+- **Secret management**: `.env` is git-ignored, mode `0600`, and its required secrets are generated by `scripts/ensure-env.sh` rather than shipped as defaults
 - **Container isolation**: Services communicate through internal Docker network
 - **Minimal privileges**: Containers run with minimal required permissions
 
 ### Important Security Recommendations
 
-⚠️ **Change Default Passwords**: After installation, immediately change:
-- Pi-hole web interface password (in `.env` file)
+⚠️ **Review the Generated Passwords**: After installation, immediately change:
+- Pi-hole web interface password (generated into `/opt/servicepi/.env`; see the Quick Start)
 - Portainer admin password (on first access)
 
 ⚠️ **Network Security**: 
@@ -451,7 +431,7 @@ For detailed security guidelines, vulnerability reporting, and best practices, s
 ### Health Checks
 
 - Web service: `http://your-pi-ip/health`
-- Container status: `docker-compose ps`
+- Container status: `docker compose -f /opt/servicepi/docker-compose.yml ps`
 - System logs: `journalctl -u servicepi-update`
 
 ### Logs
@@ -460,10 +440,10 @@ View service logs:
 
 ```bash
 # All services
-docker-compose -f /opt/servicepi/docker-compose.yml logs
+docker compose --env-file /opt/servicepi/.env -f /opt/servicepi/docker-compose.yml logs
 
 # Specific service
-docker-compose -f /opt/servicepi/docker-compose.yml logs web
+docker compose --env-file /opt/servicepi/.env -f /opt/servicepi/docker-compose.yml logs web-backend
 ```
 
 ## Troubleshooting
@@ -475,9 +455,9 @@ docker-compose -f /opt/servicepi/docker-compose.yml logs web
    sudo systemctl status docker
    ```
 
-2. **Port conflicts**: Ensure ports 53, 80, 5678, 8053, 8080, 8081, 8443, and 9000 are available
+2. **Port conflicts**: Ensure ports 53 (only if DNS is enabled), 80, 443, 5678, 8053, 8080, 8081, 3000, 8888, and 9000 are available
    ```bash
-   sudo netstat -tlnp | grep -E ':(53|80|5678|8053|8080|8081|8443|9000) '
+   sudo ss -tlnp | grep -E ':(53|80|5678|8053|8080|8081|443|3000|8888|9000) '
    ```
 
 3. **Permission issues**: Verify ownership
@@ -502,14 +482,14 @@ docker-compose -f /opt/servicepi/docker-compose.yml logs web
    # Check Pi-hole status
    docker logs servicepi-pihole
    
-   # Verify DNS ports are uncommented in docker-compose.yml
-   grep -A 3 "pihole:" /opt/servicepi/docker-compose.yml | grep "53:53"
-   
-   # If ports are commented, edit docker-compose.yml to uncomment them
-   sudo nano /opt/servicepi/docker-compose.yml
+   # Enable DNS :53 once via the tracked override (see Pi-hole section above)
+   sudo /opt/servicepi/scripts/enable-pihole-dns.sh
+   # If ports are not enabled, edit docker-compose.pihole-dns.yml, not docker-compose.yml
+   # (DNS :53 lives in docker-compose.pihole-dns.yml; never edit docker-compose.yml for it)
+   sudo nano /opt/servicepi/docker-compose.pihole-dns.yml
    
    # Restart Pi-hole after enabling ports
-   docker-compose -f /opt/servicepi/docker-compose.yml up -d pihole
+   docker compose --env-file /opt/servicepi/.env -f /opt/servicepi/docker-compose.yml -f /opt/servicepi/docker-compose.pihole-dns.yml up -d pihole
    
    # Test DNS resolution (only works if ports are enabled)
    dig @localhost example.com
@@ -527,7 +507,7 @@ docker-compose -f /opt/servicepi/docker-compose.yml logs web
    docker system prune -a -f
    
    # Pull n8n image specifically
-   docker pull n8nio/n8n:2.6.2
+   docker pull n8nio/n8n:latest
    
    # Run update script (now has automatic retry logic)
    sudo /opt/servicepi/scripts/update-pi.sh
@@ -536,7 +516,7 @@ docker-compose -f /opt/servicepi/docker-compose.yml logs web
    cat /opt/servicepi/docs/N8N_TAR_HEADER_FIX.md
    ```
 
-8. **N8N secure cookie error**: If you see "Your n8n server is configured to use a secure cookie" error, ensure the N8N_SECURE_COOKIE environment variable is properly configured:
+7. **N8N secure cookie error**: If you see "Your n8n server is configured to use a secure cookie" error, ensure the N8N_SECURE_COOKIE environment variable is properly configured:
    ```bash
    # Verify N8N configuration
    /opt/servicepi/scripts/test-n8n-config.sh
@@ -545,7 +525,7 @@ docker-compose -f /opt/servicepi/docker-compose.yml logs web
    docker logs servicepi-n8n
    
    # Restart N8N service
-   docker-compose -f /opt/servicepi/docker-compose.yml restart n8n
+   docker compose --env-file /opt/servicepi/.env -f /opt/servicepi/docker-compose.yml restart n8n
    
    # Access N8N via HTTP
    curl -I http://localhost:5678
@@ -562,7 +542,7 @@ docker-compose -f /opt/servicepi/docker-compose.yml logs web
    docker exec servicepi-wordpress-db mysql -u wordpress -p -e "SHOW DATABASES;"
    
    # Restart WordPress services
-   docker-compose -f /opt/servicepi/docker-compose.yml restart wordpress wordpress-db
+   docker compose --env-file /opt/servicepi/.env -f /opt/servicepi/docker-compose.yml restart wordpress wordpress-db
    
    # Access WordPress setup
    curl -I http://localhost:8081
@@ -575,7 +555,7 @@ docker-compose -f /opt/servicepi/docker-compose.yml logs web
     # Replace <YOUR_PI_IP> with your actual Pi IP address
     
     # Restart Pi-hole to apply changes
-    docker-compose -f /opt/servicepi/docker-compose.yml restart pihole
+    docker compose -f /opt/servicepi/docker-compose.yml -f /opt/servicepi/docker-compose.pihole-dns.yml restart pihole
     
     # Verify DNS resolution (requires Pi-hole DNS enabled)
     dig @localhost servicepi.local
@@ -593,9 +573,9 @@ Create backup:
 sudo /opt/servicepi/scripts/update-pi.sh --backup-only
 ```
 
-Restore from backup:
+Restore from backup (the trailing `/.` includes dotfiles such as `.env`):
 ```bash
-sudo cp -r /opt/servicepi-backups/servicepi-backup-YYYYMMDD-HHMMSS/* /opt/servicepi/
+sudo cp -a /opt/servicepi-backups/servicepi-backup-YYYYMMDD-HHMMSS/. /opt/servicepi/
 ```
 
 ## Contributing
@@ -605,16 +585,16 @@ Contributions are welcome! Please follow these guidelines:
 1. Fork the repository
 2. Create a feature branch (`git checkout -b feature/your-feature`)
 3. Make your changes following the coding standards
-4. Test thoroughly (run shellcheck, validate docker-compose)
+4. Test thoroughly (run shellcheck, validate `docker compose config` and run `python -m pytest configs/iot/tests scripts/tests`)
 5. Commit your changes with descriptive messages
 6. Submit a pull request
 
 ### Development Tools
 
 - **Pre-commit hooks**: See `.pre-commit-config.yaml.example` for code quality checks
-- **Dependabot**: See `.github/dependabot.yml.example` for automated dependency updates
+- **Dependabot**: `.github/dependabot.yml` is active (weekly: Docker, pip, GitHub Actions)
 - **Shellcheck**: Validate shell scripts before committing
-- **Docker Compose validation**: Run `docker-compose config` to validate syntax
+- **Docker Compose validation**: Run `docker compose config` to validate syntax
 
 For more information, see:
 - [Security Policy](SECURITY.md) - Vulnerability reporting and security guidelines
@@ -633,10 +613,14 @@ For more information, see:
 - **[docs/N8N_SECURE_COOKIE_FIX.md](docs/N8N_SECURE_COOKIE_FIX.md)** - N8N HTTP-only configuration
 - **[docs/OPTIONAL_SERVICES.md](docs/OPTIONAL_SERVICES.md)** - WordPress setup guide
 - **[docs/DOMAIN_NAME_RESOLUTION.md](docs/DOMAIN_NAME_RESOLUTION.md)** - Configure .local domain names
+- **[docs/SETTINGS.md](docs/SETTINGS.md)** - Settings page and host-side apply-settings flow
+- **[docs/METRICS.md](docs/METRICS.md)** - Host metrics collector (opt-in)
+- **[docs/TAILSCALE_SETUP.md](docs/TAILSCALE_SETUP.md)** - Remote access and HTTPS over Tailscale
+- **[docs/AGENT_INSTALL_PROMPT.md](docs/AGENT_INSTALL_PROMPT.md)** - Prompt for an AI agent to install ServicePi unattended
 
 ## License
 
-This project is open source. Feel free to use and modify as needed.
+This project is released under the [MIT License](LICENSE).
 
 ## Support
 

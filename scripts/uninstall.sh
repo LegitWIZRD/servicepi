@@ -202,7 +202,29 @@ assert_safe_storage_device() {
     echo "$storage_device"
 }
 
+# Folder storage (--folder) sets data-root to a user-chosen directory.
+# It must never be unmounted or reformatted on uninstall.
+configured_data_root() {
+    if command -v python3 >/dev/null 2>&1 && [ -f "$DOCKER_DAEMON_CONFIG" ]; then
+        python3 -c "import json,sys; print(json.load(open(sys.argv[1])).get('data-root', ''))" "$DOCKER_DAEMON_CONFIG" 2>/dev/null || true
+        return 0
+    fi
+    if [ -f "$DOCKER_DAEMON_CONFIG" ]; then
+        grep -o '"data-root"[^,]*' "$DOCKER_DAEMON_CONFIG" 2>/dev/null | cut -d'"' -f4 || true
+    fi
+}
+
+is_folder_storage() {
+    local data_root
+    data_root="$(configured_data_root)"
+    [ -n "$data_root" ] && [ "$data_root" != "$NVME_MOUNT_POINT/docker" ]
+}
+
 validate_storage_target() {
+    if is_folder_storage; then
+        warning "Docker data-root is a user folder (not an NVMe mount); full uninstall will not unmount or reformat it"
+        return 0
+    fi
     local storage_device
 
     storage_device="$(resolve_storage_device)"
@@ -215,6 +237,31 @@ validate_storage_target() {
 }
 
 cleanup_storage_config() {
+    if is_folder_storage; then
+        log "Folder storage detected; removing ServicePi Docker daemon config only (folder left untouched)"
+        if [ -f "$DOCKER_DAEMON_CONFIG" ]; then
+            if command -v python3 >/dev/null 2>&1; then
+                python3 - "$DOCKER_DAEMON_CONFIG" <<'PY'
+import json, os, sys, tempfile
+path = sys.argv[1]
+with open(path, encoding="utf-8") as handle: data = json.load(handle)
+for key in ("data-root", "storage-driver", "log-driver", "log-opts"): data.pop(key, None)
+if data:
+    fd, tmp_path = tempfile.mkstemp(dir=os.path.dirname(path))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(data, handle, indent=4, sort_keys=True); handle.write(chr(10))
+    finally:
+        os.replace(tmp_path, path)
+else:
+    os.remove(path)
+PY
+            else
+                rm -f "$DOCKER_DAEMON_CONFIG"
+            fi
+        fi
+        return 0
+    fi
     local storage_device
 
     storage_device="$FULL_UNINSTALL_STORAGE_DEVICE"
