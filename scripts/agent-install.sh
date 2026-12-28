@@ -5,6 +5,7 @@
 # Overrides (env): SERVICEPI_TZ, SERVICEPI_PI_IP, SERVICEPI_OLLAMA_URL,
 #   SERVICEPI_SKIP_DOCKER_INSTALL=1 if Docker is already installed.
 #   SERVICEPI_METRICS=1 to also install the host metrics collector (default: off).
+#   SERVICEPI_STORAGE_FOLDER=/path -- Docker data-root folder fallback (no NVMe).
 # Never prints generated secrets. Re-running keeps an existing .env.
 set -euo pipefail
 
@@ -31,6 +32,14 @@ else
 fi
 cd "$INSTALL_DIR"
 chmod +x scripts/*.sh
+
+# Optional folder storage (no spare NVMe): SERVICEPI_STORAGE_FOLDER=/path
+# Docker data-root moves before the stack starts, so restart Docker first.
+if [ -n "${SERVICEPI_STORAGE_FOLDER:-}" ]; then
+  log "Configuring Docker storage folder: $SERVICEPI_STORAGE_FOLDER"
+  scripts/setup-nvme-storage.sh --folder "$SERVICEPI_STORAGE_FOLDER" --yes
+  systemctl restart docker
+fi
 
 # Provision .env before starting the stack. Shared with install.sh /
 # update-pi.sh: generates on first run, backfills only empty/missing
