@@ -3,7 +3,7 @@
 # ServicePi Update Script
 # This script pulls the latest configurations and updates Docker containers
 
-set -e
+set -euo pipefail
 
 # Configuration
 REPO_URL="https://github.com/LegitWIZRD/servicepi.git"
@@ -23,9 +23,9 @@ fi
 # docker-compose.yml instead (see scripts/enable-pihole-dns.sh).
 compose_files() {
     if [ -f "$INSTALL_DIR/docker-compose.pihole-dns.yml" ]; then
-        echo "-f docker-compose.yml -f docker-compose.pihole-dns.yml"
+        echo "--env-file .env -f docker-compose.yml -f docker-compose.pihole-dns.yml"
     else
-        echo "-f docker-compose.yml"
+        echo "--env-file .env -f docker-compose.yml"
     fi
 }
 
@@ -87,10 +87,22 @@ update_repo() {
         # Preserve local edits (e.g. compose tweaks) instead of destroying
         # them with reset --hard, which is what used to silently reset
         # Pi-hole ports on every update.
+        local stash_ref_before stash_ref_after stashed=0
+        stash_ref_before="$(git rev-parse --verify -q refs/stash || true)"
         git stash push -m "servicepi-update-$(date +%Y%m%d-%H%M%S)" --include-untracked || true
-        git pull --ff-only origin main || error_exit "git pull --ff-only failed; local history diverged. Resolve manually, then re-run."
-        if ! git stash pop; then
-            warning "Stash pop conflicted; local changes are preserved in 'git stash list'. Upstream version is live."
+        stash_ref_after="$(git rev-parse --verify -q refs/stash || true)"
+        if [ "$stash_ref_before" != "$stash_ref_after" ]; then stashed=1; fi
+        if ! git pull --ff-only origin main; then
+            # .env (untracked) is in the stash: restore it before bailing,
+            # otherwise a failed pull silently takes .env with it.
+            if [ "$stashed" = "1" ]; then
+                warning "git pull failed; restoring stashed local changes (.env included)..."
+                git stash pop || warning "Stash pop conflicted; local changes are preserved in git stash list."
+            fi
+            error_exit "git pull --ff-only failed; local history diverged. Resolve manually, then re-run."
+        fi
+        if [ "$stashed" = "1" ] && ! git stash pop; then
+            warning "Stash pop conflicted; local changes are preserved in git stash list. Upstream version is live."
         fi
         success "Repository updated successfully"
     else
@@ -101,11 +113,29 @@ update_repo() {
     fi
 }
 
+# Provision/backfill .env BEFORE any compose invocation: fresh clones
+# have no .env at all, and existing ones may carry empty/placeholder
+# required values. Idempotent -- non-empty secrets are never rotated.
+ensure_env() {
+    if [ ! -f scripts/ensure-env.sh ]; then
+        error_exit "scripts/ensure-env.sh not found after git pull; containers left untouched."
+    fi
+    chmod +x scripts/ensure-env.sh
+    scripts/ensure-env.sh "$INSTALL_DIR" || error_exit ".env provisioning/validation failed; containers left untouched."
+}
+
 # Update Docker containers
 update_containers() {
     log "Updating Docker containers..."
     
     cd "$INSTALL_DIR"
+    ensure_env
+    # Validate interpolation before pull/down: a missing required variable
+    # must abort here, never after down has stopped the running stack.
+    # shellcheck disable=SC2046 # compose_files() output is flags, intentionally split
+    if ! "${COMPOSE_CMD[@]}" $(compose_files) config -q; then
+        error_exit "docker compose config validation failed; containers left untouched. Check required values in $INSTALL_DIR/.env."
+    fi
     
     # Clean up any corrupted or dangling images first
     log "Cleaning up Docker cache to prevent corrupted layer issues..."
@@ -118,6 +148,7 @@ update_containers() {
     local pull_success=false
     
     while [ $retry_count -lt $max_retries ]; do
+    # shellcheck disable=SC2046 # compose_files() output is flags, intentionally split
         if "${COMPOSE_CMD[@]}" $(compose_files) pull; then
             pull_success=true
             break
@@ -138,9 +169,11 @@ update_containers() {
     
     # Stop and recreate containers with new configurations
     log "Stopping existing containers..."
+    # shellcheck disable=SC2046 # compose_files() output is flags, intentionally split
     "${COMPOSE_CMD[@]}" $(compose_files) down
     
     log "Starting updated containers..."
+    # shellcheck disable=SC2046 # compose_files() output is flags, intentionally split
     "${COMPOSE_CMD[@]}" $(compose_files) up -d
     
     # Clean up old images
@@ -166,7 +199,25 @@ check_health() {
         sleep 2
     done
     warning "Dashboard did not become healthy within 60s"
+    # shellcheck disable=SC2046 # compose_files() output is flags, intentionally split
     "${COMPOSE_CMD[@]}" $(compose_files) ps
+}
+
+refresh_metrics_collector() {
+    # Opt-in only: install if explicitly requested, refresh if already
+    # enabled (the collector script itself is updated by the git pull).
+    if [ "${SERVICEPI_METRICS:-}" = "1" ]; then
+        log "Installing/updating host metrics collector (SERVICEPI_METRICS=1)..."
+        chmod +x scripts/install-metrics.sh 2>/dev/null || true
+        if ! scripts/install-metrics.sh --yes "$INSTALL_DIR"; then
+            log "Metrics collector install failed; continuing with status-only dashboard."
+        fi
+    elif systemctl is-enabled --quiet servicepi-metrics.timer 2>/dev/null; then
+        log "Metrics collector already installed; refreshing once..."
+        timeout 20 python3 scripts/collect-metrics.py --output configs/iot/system_metrics.json || log "Metrics refresh failed; timer will retry."
+    else
+        log "Host metrics collector not installed (opt-in); skipping."
+    fi
 }
 
 # Main update process
@@ -177,6 +228,7 @@ main() {
     create_backup
     update_repo
     update_containers
+    refresh_metrics_collector
     check_health
     
     success "ServicePi update completed successfully!"

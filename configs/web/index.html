@@ -1,1169 +1,215 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ServicePi Dashboard</title>
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-    <style>
-        :root {
-            --bg-primary: #edf2f8;
-            --bg-secondary: #ffffff;
-            --bg-card: #f8fbff;
-            --bg-api-section: #f2f6fc;
-            --bg-api-endpoint: #ffffff;
-            --text-primary: #0f172a;
-            --text-secondary: #475569;
-            --text-muted: #334155;
-            --border-color: #d9e2ef;
-            --border-primary: #2563eb;
-            --accent-secondary: #7c3aed;
-            --shadow: rgba(15, 23, 42, 0.08);
-            --shadow-hover: rgba(37, 99, 235, 0.20);
-            --modal-bg: rgba(15, 23, 42, 0.45);
-            --success-bg: #dcfce7;
-            --success-text: #166534;
-            --danger-bg: #fee2e2;
-            --danger-text: #b91c1c;
-            --warning-bg: #fef3c7;
-            --warning-text: #92400e;
-            --bg-gradient-top: rgba(37, 99, 235, 0.18);
-            --bg-gradient-bottom: rgba(124, 58, 237, 0.12);
-        }
-
-        body.dark-mode {
-            --bg-primary: #090f1a;
-            --bg-secondary: #111a2a;
-            --bg-card: #172236;
-            --bg-api-section: #121f31;
-            --bg-api-endpoint: #1a2740;
-            --text-primary: #e2e8f0;
-            --text-secondary: #94a3b8;
-            --text-muted: #cbd5e1;
-            --border-color: #25344d;
-            --border-primary: #60a5fa;
-            --accent-secondary: #a78bfa;
-            --shadow: rgba(0, 0, 0, 0.45);
-            --shadow-hover: rgba(96, 165, 250, 0.35);
-            --modal-bg: rgba(2, 8, 23, 0.75);
-            --success-bg: rgba(34, 197, 94, 0.2);
-            --success-text: #86efac;
-            --danger-bg: rgba(248, 113, 113, 0.2);
-            --danger-text: #fca5a5;
-            --warning-bg: rgba(245, 158, 11, 0.2);
-            --warning-text: #fcd34d;
-            --bg-gradient-top: rgba(96, 165, 250, 0.16);
-            --bg-gradient-bottom: rgba(167, 139, 250, 0.12);
-        }
-
-        * {
-            box-sizing: border-box;
-        }
-
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Helvetica Neue', sans-serif;
-            margin: 0;
-            padding: 24px;
-            background:
-                radial-gradient(circle at top right, var(--bg-gradient-top), transparent 44%),
-                radial-gradient(circle at bottom left, var(--bg-gradient-bottom), transparent 38%),
-                var(--bg-primary);
-            color: var(--text-primary);
-            transition: background-color 0.3s ease, color 0.3s ease;
-        }
-
-        .container {
-            max-width: 1200px;
-            margin: 0 auto;
-            background: var(--bg-secondary);
-            padding: 26px;
-            border-radius: 18px;
-            border: 1px solid var(--border-color);
-            box-shadow: 0 14px 36px var(--shadow);
-            transition: background-color 0.3s ease, box-shadow 0.3s ease, border-color 0.3s ease;
-        }
-
-        .header {
-            text-align: center;
-            color: var(--text-primary);
-            border-bottom: 1px solid var(--border-color);
-            padding-bottom: 24px;
-            margin-bottom: 30px;
-            position: relative;
-            transition: color 0.3s ease, border-color 0.3s ease;
-        }
-
-        .header-logo {
-            display: block;
-            margin: 0 auto 12px;
-            height: 108px;
-            width: auto;
-            filter: drop-shadow(0 8px 14px rgba(15, 23, 42, 0.18));
-        }
-
-        .header h1 {
-            margin: 0;
-            font-size: clamp(2rem, 4vw, 2.6rem);
-            font-weight: 700;
-            color: var(--text-primary);
-            text-shadow: 0 2px 12px rgba(37, 99, 235, 0.25);
-        }
-
-        .header p {
-            margin-top: 8px;
-            color: var(--text-secondary);
-            font-size: 1rem;
-        }
-
-        .theme-toggle {
-            position: absolute;
-            top: 0;
-            right: 0;
-            background: var(--bg-card);
-            border: 1px solid var(--border-color);
-            padding: 10px 15px;
-            border-radius: 999px;
-            cursor: pointer;
-            font-size: 19px;
-            transition: all 0.25s ease;
-            box-shadow: 0 4px 10px var(--shadow);
-        }
-
-        .theme-toggle:hover {
-            transform: translateY(-1px);
-            box-shadow: 0 8px 16px var(--shadow-hover);
-        }
-
-        .service-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-            gap: 18px;
-            margin-bottom: 30px;
-        }
-
-        .service-card {
-            position: relative;
-            background: var(--bg-card);
-            padding: 20px;
-            border-radius: 14px;
-            border: 1px solid var(--border-color);
-            transition: transform 0.2s ease, background-color 0.3s ease, box-shadow 0.3s ease, border-color 0.3s ease;
-            overflow: hidden;
-        }
-
-        .service-card::before {
-            content: '';
-            position: absolute;
-            left: 0;
-            top: 0;
-            width: 100%;
-            height: 4px;
-            background: linear-gradient(90deg, var(--border-primary), var(--accent-secondary));
-        }
-
-        .service-card:hover {
-            transform: translateY(-3px);
-            box-shadow: 0 12px 24px var(--shadow-hover);
-            border-color: var(--border-primary);
-        }
-
-        .service-card h3 {
-            margin: 0 0 10px 0;
-            color: var(--text-primary);
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            transition: color 0.3s ease;
-            font-size: 1.05rem;
-        }
-
-        .service-card .port {
-            background: var(--border-primary);
-            color: white;
-            padding: 3px 10px;
-            border-radius: 999px;
-            font-size: 11px;
-            font-weight: 700;
-            letter-spacing: 0.02em;
-        }
-
-        .status {
-            display: inline-flex;
-            align-items: center;
-            gap: 4px;
-            padding: 5px 10px;
-            border-radius: 999px;
-            font-size: 12px;
-            font-weight: 600;
-            margin-bottom: 10px;
-            border: 1px solid transparent;
-        }
-
-        .status.running {
-            background: var(--success-bg);
-            color: var(--success-text);
-            border-color: rgba(34, 197, 94, 0.35);
-        }
-
-        .service-links {
-            margin-top: 15px;
-            display: flex;
-            flex-wrap: wrap;
-            gap: 8px;
-        }
-
-        .service-links a {
-            display: inline-flex;
-            align-items: center;
-            margin: 0;
-            padding: 7px 12px;
-            background: var(--border-primary);
-            color: white;
-            text-decoration: none;
-            border-radius: 10px;
-            font-size: 13px;
-            transition: all 0.2s ease;
-        }
-
-        .service-links a:hover {
-            transform: translateY(-1px);
-            filter: brightness(1.08);
-        }
-
-        .api-section {
-            background: var(--bg-api-section);
-            padding: 22px;
-            border-radius: 14px;
-            margin-top: 20px;
-            border: 1px solid var(--border-color);
-            transition: background-color 0.3s ease, border-color 0.3s ease;
-        }
-
-        .api-section h3 {
-            margin-top: 0;
-            color: var(--text-muted);
-            transition: color 0.3s ease;
-        }
-
-        .api-endpoints {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-            gap: 10px;
-            margin-top: 15px;
-        }
-
-        .api-endpoint {
-            background: var(--bg-api-endpoint);
-            padding: 10px;
-            border-radius: 10px;
-            border: 1px solid var(--border-color);
-            border-left: 4px solid #22c55e;
-            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
-            font-size: 13px;
-            transition: background-color 0.3s ease, border-color 0.3s ease;
-        }
-
-        .http-indicator {
-            color: #22c55e;
-            font-weight: 700;
-        }
-
-        .footer-info {
-            text-align: center;
-            color: var(--text-secondary);
-            margin-top: 30px;
-            padding-top: 20px;
-            border-top: 1px solid var(--border-color);
-            transition: color 0.3s ease, border-color 0.3s ease;
-            font-size: 0.95rem;
-        }
-
-        .action-buttons {
-            display: flex;
-            justify-content: center;
-            gap: 12px;
-            margin: 20px 0;
-            flex-wrap: wrap;
-        }
-
-        .action-button {
-            padding: 12px 22px;
-            border: 1px solid transparent;
-            border-radius: 10px;
-            font-size: 14px;
-            font-weight: 600;
-            cursor: pointer;
-            transition: all 0.2s ease;
-            text-decoration: none;
-            display: inline-flex;
-            align-items: center;
-            gap: 8px;
-        }
-
-        .action-button.primary {
-            background: #16a34a;
-            color: white;
-        }
-
-        .action-button.primary:hover {
-            background: #15803d;
-            transform: translateY(-1px);
-            box-shadow: 0 8px 18px rgba(22, 163, 74, 0.3);
-        }
-
-        .action-button.secondary {
-            background: var(--bg-card);
-            border-color: var(--border-color);
-            color: var(--text-primary);
-        }
-
-        .action-button.secondary:hover {
-            border-color: var(--border-primary);
-            background: rgba(37, 99, 235, 0.12);
-            transform: translateY(-1px);
-            box-shadow: 0 8px 18px var(--shadow-hover);
-        }
-
-        .action-button:disabled {
-            background: #6b7280;
-            cursor: not-allowed;
-            opacity: 0.7;
-        }
-
-        .version-badge {
-            display: inline-block;
-            background: rgba(37, 99, 235, 0.14);
-            color: var(--text-muted);
-            padding: 2px 9px;
-            border-radius: 999px;
-            font-size: 11px;
-            font-weight: 600;
-            margin-left: 8px;
-            border: 1px solid rgba(37, 99, 235, 0.28);
-        }
-
-        .modal {
-            display: none;
-            position: fixed;
-            z-index: 1000;
-            left: 0;
-            top: 0;
-            width: 100%;
-            height: 100%;
-            background-color: var(--modal-bg);
-            animation: fadeIn 0.25s;
-            transition: background-color 0.3s ease;
-            backdrop-filter: blur(2px);
-        }
-
-        @keyframes fadeIn {
-            from { opacity: 0; }
-            to { opacity: 1; }
-        }
-
-        .modal-content {
-            background-color: var(--bg-secondary);
-            margin: 7% auto;
-            padding: 30px;
-            border-radius: 16px;
-            width: 90%;
-            max-width: 560px;
-            box-shadow: 0 16px 40px rgba(0, 0, 0, 0.3);
-            border: 1px solid var(--border-color);
-            animation: slideDown 0.25s;
-            transition: background-color 0.3s ease, border-color 0.3s ease;
-        }
-
-        @keyframes slideDown {
-            from { transform: translateY(-28px); opacity: 0; }
-            to { transform: translateY(0); opacity: 1; }
-        }
-
-        .modal-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 20px;
-            padding-bottom: 15px;
-            border-bottom: 1px solid var(--border-color);
-            transition: border-color 0.3s ease;
-        }
-
-        .modal-header h2 {
-            margin: 0;
-            color: var(--text-primary);
-            transition: color 0.3s ease;
-        }
-
-        .close-button {
-            font-size: 28px;
-            font-weight: 700;
-            color: var(--text-secondary);
-            cursor: pointer;
-            border: none;
-            background: none;
-            padding: 0;
-            line-height: 1;
-            transition: color 0.2s;
-        }
-
-        .close-button:hover {
-            color: var(--text-primary);
-        }
-
-        .modal-body {
-            margin: 20px 0;
-            color: var(--text-secondary);
-        }
-
-        .modal-footer {
-            display: flex;
-            justify-content: flex-end;
-            gap: 10px;
-            margin-top: 20px;
-        }
-
-        .status-message {
-            padding: 12px;
-            border-radius: 10px;
-            margin: 15px 0;
-            display: none;
-            border: 1px solid transparent;
-        }
-
-        .status-message.success {
-            background: var(--success-bg);
-            color: var(--success-text);
-            border-color: rgba(22, 163, 74, 0.35);
-        }
-
-        .status-message.error {
-            background: var(--danger-bg);
-            color: var(--danger-text);
-            border-color: rgba(220, 38, 38, 0.35);
-        }
-
-        .status-message.info {
-            background: rgba(37, 99, 235, 0.12);
-            color: var(--text-muted);
-            border-color: rgba(37, 99, 235, 0.3);
-        }
-
-        @keyframes spin {
-            0%   { transform: rotate(0deg); }
-            100% { transform: rotate(360deg); }
-        }
-
-        .status-spinner {
-            display: inline-block;
-            width: 10px;
-            height: 10px;
-            border: 2px solid var(--border-color);
-            border-top-color: var(--border-primary);
-            border-radius: 50%;
-            animation: spin 0.8s linear infinite;
-            vertical-align: middle;
-            margin-right: 3px;
-        }
-
-        .status.checking {
-            background: rgba(37, 99, 235, 0.12);
-            color: var(--text-muted);
-            border-color: rgba(37, 99, 235, 0.25);
-        }
-
-        .status.down {
-            background: var(--danger-bg);
-            color: var(--danger-text);
-            border-color: rgba(220, 38, 38, 0.3);
-        }
-
-        .status.degraded {
-            background: var(--warning-bg);
-            color: var(--warning-text);
-            border-color: rgba(245, 158, 11, 0.35);
-        }
-
-        .status.timeout {
-            background: var(--warning-bg);
-            color: var(--warning-text);
-            border-color: rgba(245, 158, 11, 0.35);
-        }
-
-        .status.unknown {
-            background: rgba(148, 163, 184, 0.22);
-            color: var(--text-muted);
-            border-color: rgba(148, 163, 184, 0.32);
-        }
-
-        .status-bar {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 12px;
-            margin-top: 8px;
-            font-size: 12px;
-            color: var(--text-secondary);
-        }
-
-        .status-bar button {
-            background: var(--bg-card);
-            border: 1px solid var(--border-color);
-            padding: 5px 10px;
-            border-radius: 999px;
-            cursor: pointer;
-            font-size: 12px;
-            color: var(--text-secondary);
-            transition: all 0.2s;
-        }
-
-        .status-bar button:hover {
-            border-color: var(--border-primary);
-            color: var(--text-primary);
-            background: rgba(37, 99, 235, 0.10);
-        }
-
-        .modal-status-table-wrap {
-            border: 1px solid var(--border-color);
-            border-radius: 8px;
-            overflow: hidden;
-            background: var(--bg-card);
-            margin-top: 12px;
-        }
-
-        .modal-status-table {
-            width: 100%;
-            border-collapse: collapse;
-            font-size: 13px;
-        }
-
-        .modal-status-table th,
-        .modal-status-table td {
-            padding: 8px 10px;
-            text-align: left;
-            border-bottom: 1px solid var(--border-color);
-        }
-
-        .modal-status-table th {
-            color: var(--text-secondary);
-            font-weight: 600;
-            background: rgba(37, 99, 235, 0.08);
-        }
-
-        .modal-status-table tr:last-child td {
-            border-bottom: none;
-        }
-
-        @media (max-width: 768px) {
-            body {
-                padding: 14px;
-            }
-
-            .container {
-                padding: 16px;
-                border-radius: 12px;
-            }
-
-            .header-logo {
-                height: 86px;
-            }
-
-            .action-button {
-                width: 100%;
-                justify-content: center;
-            }
-
-            .status-bar {
-                flex-wrap: wrap;
-            }
-        }
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ServicePi Dashboard</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<script>/* early theme: avoid flash of wrong theme */
+(function(){try{var t=localStorage.getItem('servicepi-theme');if(!t)t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.dataset.theme=t;}catch(e){}})();</script>
+<link rel="stylesheet" href="/assets/theme.css">
+<style>
+/* Layout only -- all colours come from /assets/theme.css. */
+.v6{padding:18px;max-width:1240px;margin:0 auto}
+.v6 .healthstrip{display:flex;gap:14px;align-items:center;flex-wrap:wrap;background:var(--card);border:1px solid var(--border);border-radius:999px;padding:10px 16px;margin-bottom:14px;font-size:.95rem}
+.v6 .tabs{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap}
+.v6 .tabs button[aria-pressed='true']{background:var(--accent);color:var(--accent-contrast);border-color:var(--accent)}
+.v6 .pane{display:none}.v6 .pane.active{display:block}
+.v6 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.v6 .gauges{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:14px}
+.v6 .gauge{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:14px}
+.v6 .gauge .num{font-size:1.7rem;font-weight:800}
+.v6 .lane{margin:12px 0}
+.v6 .lane .head{display:flex;justify-content:space-between;font-family:var(--mono);font-size:13px;margin-bottom:6px}
+.v6 table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.v6 td,.v6 th{padding:7px 10px;text-align:left;border-bottom:1px solid var(--border)}
+.v6 .kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.v6 .kv>div{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:14px}
+.v6 .feed{border-left:3px solid var(--border);margin-left:8px;padding-left:16px}
+.v6 .feed .ev{padding:8px 0}
+.v6 .feed time{color:var(--muted);font-family:var(--mono);font-size:12px}
+.svc{cursor:pointer;background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:14px}
+.svc h3{margin:0 0 8px}.svc .meta{color:var(--muted);font-size:12px;margin-top:8px;font-family:var(--mono)}
+.svc .launch{display:inline-block;margin-top:10px;font-weight:600}
+.svc .internal{color:var(--muted);font-size:12px;margin-top:10px}
+.svc .spark{width:100%;height:18px;margin-top:8px;display:block}
+.svc .spark polyline{fill:none;stroke:var(--accent2);stroke-width:1.5}
+.v6 .attention{display:flex;gap:10px;align-items:center;background:var(--warn-bg);color:var(--warn-text);border:1px solid var(--border);border-radius:var(--radius);padding:10px 14px;margin-bottom:14px}
+.v6 .collector-warning{display:flex;gap:10px;align-items:center;background:var(--warn-bg);color:var(--warn-text);border:1px solid var(--border);border-radius:var(--radius);padding:10px 14px;margin-bottom:14px}
+#updateStatus{padding:0 18px 8px;background:var(--card);border-bottom:1px solid var(--border)}
+#hostChart{width:100%;height:140px;background:var(--card);border:1px solid var(--border);border-radius:8px}
+</style>
 </head>
 <body>
-    <div class="container">
-        <div class="header">
-            <button class="theme-toggle" onclick="toggleTheme()" title="Toggle dark mode" aria-label="Toggle between light and dark mode">
-                <span id="theme-icon">🌙</span>
-            </button>
-            <img src="/logo.svg" alt="ServicePi Logo" class="header-logo">
-            <h1>ServicePi Dashboard</h1>
-            <p>Raspberry Pi 5 Docker Services</p>
-            <div class="action-buttons">
-                <button class="action-button primary" onclick="showUpdateModal()">
-                    🔄 Update System
-                </button>
-                <button class="action-button secondary" onclick="refreshStatus()">
-                    📡 Refresh Status
-                </button>
-                <a href="/settings.html" class="action-button secondary">⚙️ Settings</a>
-                <a href="https://github.com/LegitWIZRD/servicepi" target="_blank" class="action-button secondary">
-                    📦 GitHub Repository
-                </a>
-            </div>
-            <div class="status-bar">
-                <span>Last checked: <span id="lastChecked">—</span></span> <span id="statusApiNote"></span>
-                <button onclick="refreshStatus()" title="Refresh service statuses">↻ Refresh</button>
-            </div>
-        </div>
-        
-        <div class="service-grid">
-            <div class="service-card" data-service="nginx">
-                <h3>
-                    Web Dashboard
-                    <span class="port">:80</span>
-                </h3>
-                <span class="version-badge">v1.0.0</span>
-                <span id="status-nginx" class="status checking"><span class="status-spinner"></span> Checking…</span>
-                <p>Main dashboard with reverse proxy</p>
-                <div class="service-links">
-                    <a href="/health">Health Check</a>
-                    <a href="/api/">IoT API</a>
-                </div>
-                <div style="margin-top: 10px; font-size: 12px; color: #666;">
-                    <span class="http-indicator">HTTP</span> | Nginx Reverse Proxy
-                </div>
-            </div>
-            
-            <div class="service-card" data-service="portainer">
-                <h3>
-                    Container Management
-                    <span class="port">:9000</span>
-                </h3>
-                <span class="version-badge">v2.38.1</span>
-                <span id="status-portainer" class="status checking"><span class="status-spinner"></span> Checking…</span>
-                <p>Portainer for Docker container management</p>
-                <div class="service-links">
-                    <a href="http://localhost:9000" target="_blank">Access Portainer</a>
-                </div>
-                <div style="margin-top: 10px; font-size: 12px; color: #666;">
-                    <span class="http-indicator">HTTP</span> | Portainer CE
-                </div>
-            </div>
-            
-            <div class="service-card" data-service="iot-api">
-                <h3>
-                    IoT API Service
-                    <span class="port">:8080</span>
-                </h3>
-                <span class="version-badge">v1.0.0</span>
-                <span id="status-iot-api" class="status checking"><span class="status-spinner"></span> Checking…</span>
-                <p>REST API for IoT device management and sensor data</p>
-                <div class="service-links">
-                    <a href="http://localhost:8080" target="_blank">API Root</a>
-                    <a href="http://localhost:8080/health" target="_blank">Health</a>
-                </div>
-                <div style="margin-top: 10px; font-size: 12px; color: #666;">
-                    <span class="http-indicator">HTTP</span> | Python Flask API
-                </div>
-            </div>
-            
-            <div class="service-card" data-service="pihole">
-                <h3>
-                    Pi-hole DNS Ad Blocker
-                    <span class="port">:8053</span>
-                </h3>
-                <span class="version-badge">v2025.11.1</span>
-                <span id="status-pihole" class="status checking"><span class="status-spinner"></span> Checking…</span>
-                <p>Network-wide ad blocking and DNS management</p>
-                <div class="service-links">
-                    <a href="http://localhost:8053/admin" target="_blank">Access Pi-hole Admin</a>
-                </div>
-                <div style="margin-top: 10px; font-size: 12px; color: #666;">
-                    <span class="http-indicator">HTTP</span> | Ad Blocking & DNS
-                </div>
-            </div>
-            
-            <div class="service-card" data-service="n8n">
-                <h3>
-                    N8N Workflow Automation
-                    <span class="port">:5678</span>
-                </h3>
-                <span class="version-badge">v2.3.0</span>
-                <span id="status-n8n" class="status checking"><span class="status-spinner"></span> Checking…</span>
-                <p>Workflow automation and integration platform</p>
-                <div class="service-links">
-                    <a href="http://localhost:5678" target="_blank">Access N8N</a>
-                </div>
-                <div style="margin-top: 10px; font-size: 12px; color: #666;">
-                    <span class="http-indicator">HTTP</span> | Automation Platform
-                </div>
-            </div>
-            
-            <div class="service-card" data-service="wordpress">
-                <h3>
-                    WordPress CMS
-                    <span class="port">:8081</span>
-                </h3>
-                <span class="version-badge">v6.9</span>
-                <span id="status-wordpress" class="status checking"><span class="status-spinner"></span> Checking…</span>
-                <p>Content management system for custom dashboards and service directories</p>
-                <div class="service-links">
-                    <a href="http://localhost:8081" target="_blank">Access WordPress</a>
-                    <a href="http://localhost:8081/wp-admin" target="_blank">Admin</a>
-                </div>
-                <div style="margin-top: 10px; font-size: 12px; color: #666;">
-                    <span class="http-indicator">HTTP</span> | PHP/MySQL CMS
-                </div>
-            </div>
-            
-            <div class="service-card" data-service="openwebui">
-                <h3>
-                    OpenWebUI
-                    <span class="port">:3000</span>
-                </h3>
-                <span class="version-badge">v0.8.0</span>
-                <span id="status-openwebui" class="status checking"><span class="status-spinner"></span> Checking…</span>
-                <p>LLM web interface for AI chat and model management</p>
-                <div class="service-links">
-                    <a href="http://localhost:3000" target="_blank">Access OpenWebUI</a>
-                </div>
-                <div style="margin-top: 10px; font-size: 12px; color: #666;">
-                    <span class="http-indicator">HTTP</span> | AI Interface
-                </div>
-            </div>
-            
-            <div class="service-card" data-service="searxng">
-                <h3>
-                    SearXNG Search
-                    <span class="port">:8888</span>
-                </h3>
-                <span class="version-badge">2026.3.17</span>
-                <span id="status-searxng" class="status checking"><span class="status-spinner"></span> Checking…</span>
-                <p>Privacy-respecting metasearch engine with OpenWebUI integration</p>
-                <div class="service-links">
-                    <a href="http://localhost:8888" target="_blank">Access SearXNG</a>
-                </div>
-                <div style="margin-top: 10px; font-size: 12px; color: #666;">
-                    <span class="http-indicator">HTTP</span> | Privacy Search
-                </div>
-            </div>
-            
-        </div>
-        
-        <div class="api-section">
-            <h3>🔗 Available API Endpoints</h3>
-            <p>All endpoints accessible via HTTP:</p>
-            <div class="api-endpoints">
-                <div class="api-endpoint">GET /api/sensors</div>
-                <div class="api-endpoint">GET/POST /api/sensors/data</div>
-                <div class="api-endpoint">GET /api/devices</div>
-                <div class="api-endpoint">GET/PUT /api/devices/{id}</div>
-                <div class="api-endpoint">GET /api/system/info</div>
-                <div class="api-endpoint">POST /api/system/communicate</div>
-                <div class="api-endpoint">GET /api/services/status</div>
-                <div class="api-endpoint">GET/PUT /api/settings</div>
-            </div>
-        </div>
-        
-        <div class="footer-info">
-            <p><strong>Service Ports:</strong></p>
-            <p>
-                🌐 Web Dashboard: <span class="http-indicator" id="proto-web">HTTP :80</span> | 
-                🐳 Portainer: <span class="http-indicator" id="proto-portainer">HTTP :9000</span> | 
-                🔧 IoT API: <span class="http-indicator" id="proto-iot">HTTP :8080</span> | 
-                🛡️ Pi-hole: <span class="http-indicator" id="proto-pihole">HTTP :8053</span> | 
-                🔄 N8N: <span class="http-indicator" id="proto-n8n">HTTP :5678</span> | 
-                📝 WordPress: <span class="http-indicator" id="proto-wordpress">HTTP :8081</span> | 
-                🤖 OpenWebUI: <span class="http-indicator" id="proto-openwebui">HTTP :3000</span> | 
-                🔍 SearXNG: <span class="http-indicator" id="proto-searxng">HTTP :8888</span>
-            </p>
-            <p>Last updated: <span id="timestamp"></span></p>
-            <p>🔄 Auto-deployed via CI/CD pipeline</p>
-        </div>
-    </div>
-    
-    <!-- Update System Modal -->
-    <div id="updateModal" class="modal">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h2>🔄 Update System</h2>
-                <button class="close-button" onclick="closeUpdateModal()">&times;</button>
-            </div>
-            <div class="modal-body">
-                <p>This will trigger the system update process which will:</p>
-                <ul>
-                    <li>Create a backup of the current configuration</li>
-                    <li>Pull the latest code from GitHub</li>
-                    <li>Update Docker container images</li>
-                    <li>Restart services with new configurations</li>
-                </ul>
-                <p><strong>⚠️ Warning:</strong> Services may be briefly unavailable during the update.</p>
-                <p><strong>🔐 Note:</strong> This feature requires admin authentication. Set the <code>ADMIN_TOKEN</code> environment variable in the IoT service for this feature to work.</p>
-                <div id="updateStatus" class="status-message"></div>
-                <div id="modalServiceStatus" style="display:none;">
-                    <p><strong>📡 Live Service Status:</strong></p>
-                    <div class="modal-status-table-wrap">
-                        <table class="modal-status-table">
-                            <thead>
-                                <tr><th>Service</th><th>Status</th><th>Response (ms)</th></tr>
-                            </thead>
-                            <tbody id="modalStatusBody"></tbody>
-                        </table>
-                    </div>
-                </div>
-            </div>
-            <div class="modal-footer">
-                <button class="action-button" style="background: #6c757d; color: white;" onclick="closeUpdateModal()">Cancel</button>
-                <button id="confirmUpdateBtn" class="action-button primary" onclick="triggerUpdate()">Confirm Update</button>
-            </div>
-        </div>
-    </div>
-    
-    <script>
-        // Theme management
-        function toggleTheme() {
-            const body = document.body;
-            const themeIcon = document.getElementById('theme-icon');
-            
-            if (body.classList.contains('dark-mode')) {
-                body.classList.remove('dark-mode');
-                themeIcon.textContent = '🌙';
-                localStorage.setItem('theme', 'light');
-            } else {
-                body.classList.add('dark-mode');
-                themeIcon.textContent = '☀️';
-                localStorage.setItem('theme', 'dark');
-            }
-        }
-        
-        function loadTheme() {
-            const savedTheme = localStorage.getItem('theme');
-            const body = document.body;
-            const themeIcon = document.getElementById('theme-icon');
-            
-            if (savedTheme === 'dark') {
-                body.classList.add('dark-mode');
-                themeIcon.textContent = '☀️';
-            } else {
-                themeIcon.textContent = '🌙';
-            }
-        }
-        
-        document.addEventListener('DOMContentLoaded', function() {
-            loadTheme();
-            fetchServiceStatus();
-            startStatusPolling();
-        });
-        
-        document.getElementById('timestamp').textContent = new Date().toLocaleString();
-        
-        const hostname = window.location.hostname;
-        const proto = window.location.protocol;
-        
-        const isIPAddress = /^((25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)$/.test(hostname) ||
-                            hostname.startsWith('[');
-        const serviceProto = (proto === 'https:' && !isIPAddress) ? 'https:' : 'http:';
-        
-        const portainerLink = document.querySelector('a[href="http://localhost:9000"]');
-        if (portainerLink && hostname !== 'localhost') {
-            portainerLink.href = `${serviceProto}//${hostname}:9000`;
-        }
-        
-        const iotRootLink = document.querySelector('a[href="http://localhost:8080"]');
-        if (iotRootLink && hostname !== 'localhost') {
-            iotRootLink.href = `${serviceProto}//${hostname}:8080`;
-        }
-        
-        const iotHealthLink = document.querySelector('a[href="http://localhost:8080/health"]');
-        if (iotHealthLink && hostname !== 'localhost') {
-            iotHealthLink.href = `${serviceProto}//${hostname}:8080/health`;
-        }
-        
-        const piholeLink = document.querySelector('a[href="http://localhost:8053/admin"]');
-        if (piholeLink && hostname !== 'localhost') {
-            piholeLink.href = `${serviceProto}//${hostname}:8053/admin`;
-        }
-        
-        const n8nLink = document.querySelector('a[href="http://localhost:5678"]');
-        if (n8nLink && hostname !== 'localhost') {
-            n8nLink.href = `${serviceProto}//${hostname}:5678`;
-        }
-        
-        const wordpressLink = document.querySelector('a[href="http://localhost:8081"]');
-        if (wordpressLink && hostname !== 'localhost') {
-            wordpressLink.href = `${serviceProto}//${hostname}:8081`;
-        }
-        
-        const wordpressAdminLink = document.querySelector('a[href="http://localhost:8081/wp-admin"]');
-        if (wordpressAdminLink && hostname !== 'localhost') {
-            wordpressAdminLink.href = `${serviceProto}//${hostname}:8081/wp-admin`;
-        }
-        
-        const openWebUILink = document.querySelector('a[href="http://localhost:3000"]');
-        if (openWebUILink && hostname !== 'localhost') {
-            openWebUILink.href = `${serviceProto}//${hostname}:3000`;
-        }
-        
-        const searxngLink = document.querySelector('a[href="http://localhost:8888"]');
-        if (searxngLink && hostname !== 'localhost') {
-            searxngLink.href = `${serviceProto}//${hostname}:8888`;
-        }
-        
-        if (serviceProto === 'https:') {
-            const indicators = [
-                ['proto-web',           'HTTPS :443'],
-                ['proto-portainer',     'HTTPS :9000'],
-                ['proto-iot',           'HTTPS :8080'],
-                ['proto-pihole',        'HTTPS :8053'],
-                ['proto-n8n',           'HTTPS :5678'],
-                ['proto-wordpress',     'HTTPS :8081'],
-                ['proto-openwebui',     'HTTPS :3000'],
-                ['proto-searxng',       'HTTPS :8888'],
-            ];
-            indicators.forEach(([id, label]) => {
-                const el = document.getElementById(id);
-                if (el) el.textContent = label;
-            });
-        }
-        
-        function showUpdateModal() {
-            document.getElementById('updateModal').style.display = 'block';
-            document.getElementById('updateStatus').style.display = 'none';
-            document.getElementById('modalServiceStatus').style.display = 'none';
-            document.getElementById('confirmUpdateBtn').disabled = false;
-        }
-        
-        function closeUpdateModal() {
-            document.getElementById('updateModal').style.display = 'none';
-        }
-        
-        window.onclick = function(event) {
-            const modal = document.getElementById('updateModal');
-            if (event.target === modal) {
-                closeUpdateModal();
-            }
-        }
-        
-        const SERVICE_LABELS = {
-            'nginx':         '🌐 Web Dashboard',
-            'portainer':     '🐳 Portainer',
-            'iot-api':       '🔧 IoT API',
-            'pihole':        '🛡️ Pi-hole',
-            'n8n':           '🔄 N8N',
-            'wordpress':     '📝 WordPress',
-            'openwebui':     '🤖 OpenWebUI',
-            'searxng':       '🔍 SearXNG',
-        };
-        
-        const STATUS_CONFIG = {
-            running:  { cls: 'running',  icon: '🟢', label: 'Running'  },
-            checking: { cls: 'checking', icon: '',    label: 'Checking…' },
-            down:     { cls: 'down',     icon: '🔴', label: 'Down'     },
-            degraded: { cls: 'degraded', icon: '🟡', label: 'Degraded' },
-            timeout:  { cls: 'timeout',  icon: '🟠', label: 'Timeout'  },
-            unknown:  { cls: 'unknown',  icon: '⚪', label: 'Unknown'  },
-        };
-        
-        let statusPollInterval = null;
-        const FAST_POLL_MS = 5000;
-        const NORMAL_POLL_MS = 30000;
-        const UPDATE_FAST_POLL_DURATION_MS = 120000;
-        
-        function renderStatus(state) {
-            const cfg = STATUS_CONFIG[state] || STATUS_CONFIG.unknown;
-            if (state === 'checking') {
-                return `<span class="status checking"><span class="status-spinner"></span> Checking…</span>`;
-            }
-            return `<span class="status ${cfg.cls}">${cfg.icon} ${cfg.label}</span>`;
-        }
-        
-        function applyServiceResult(id, info) {
-            const badge = document.getElementById('status-' + id);
-            if (badge) {
-                const cfg = STATUS_CONFIG[info.status] || STATUS_CONFIG.unknown;
-                badge.className = 'status ' + cfg.cls;
-                if (info.status === 'checking') {
-                    badge.innerHTML = '<span class="status-spinner"></span> Checking…';
-                } else {
-                    badge.textContent = cfg.icon + ' ' + cfg.label;
-                }
-            }
-            
-            const row = document.getElementById('modal-row-' + id);
-            if (row) {
-                const cfg = STATUS_CONFIG[info.status] || STATUS_CONFIG.unknown;
-                const statusCell = row.querySelector('.modal-status-cell');
-                const rtCell = row.querySelector('.modal-rt-cell');
-                if (statusCell) {
-                    if (info.status === 'checking') {
-                        statusCell.innerHTML = '<span class="status-spinner"></span> Checking…';
-                    } else {
-                        statusCell.textContent = cfg.icon + ' ' + cfg.label;
-                    }
-                }
-                if (rtCell) {
-                    rtCell.textContent = info.response_time_ms != null ? info.response_time_ms + ' ms' : '—';
-                }
-            }
-        }
-        
-        function setAllChecking() {
-            Object.keys(SERVICE_LABELS).forEach(id => {
-                applyServiceResult(id, { status: 'checking' });
-            });
-        }
-        
-        function setCheckingToUnknown() {
-            Object.keys(SERVICE_LABELS).forEach(id => {
-                const badge = document.getElementById('status-' + id);
-                if (badge && badge.classList.contains('checking')) {
-                    applyServiceResult(id, { status: 'unknown' });
-                }
-            });
-        }
-        
-        function buildModalTable() {
-            const tbody = document.getElementById('modalStatusBody');
-            tbody.innerHTML = '';
-            Object.entries(SERVICE_LABELS).forEach(([id, label]) => {
-                const tr = document.createElement('tr');
-                tr.id = 'modal-row-' + id;
-                tr.innerHTML = `<td>${label}</td>
-                    <td class="modal-status-cell"><span class="status-spinner"></span> Checking…</td>
-                    <td class="modal-rt-cell">—</td>`;
-                tbody.appendChild(tr);
-            });
-        }
-        
-        // Latest fetch wins: an older overlapping poll must not overwrite
-        // newer results (or flip fresh badges to Unknown on a stale failure).
-        let statusFetchSeq = 0;
-        let hasStatusSuccess = false;
-        function markStatusApiStale() {
-            const note = document.getElementById('statusApiNote');
-            if (note) note.textContent = '(status API unreachable — showing last known state)';
-            document.getElementById('lastChecked').textContent = 'stale · ' + new Date().toLocaleTimeString();
-        }
-        async function fetchServiceStatus() {
-            const seq = ++statusFetchSeq;
-            const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 10000);
-            try {
-                const resp = await fetch('/api/services/status', {
-                    method: 'GET',
-                    headers: { 'Accept': 'application/json', 'Cache-Control': 'no-cache' },
-                    signal: controller.signal,
-                    cache: 'no-store'
-                });
-                clearTimeout(timeoutId);
-                if (seq !== statusFetchSeq) return;
-                if (!resp.ok) {
-                    if (hasStatusSuccess) markStatusApiStale(); else setCheckingToUnknown();
-                    return;
-                }
-                const data = await resp.json();
-                if (seq !== statusFetchSeq || !data.services) return;
-                hasStatusSuccess = true;
-                const note = document.getElementById('statusApiNote');
-                if (note) note.textContent = '';
-                Object.entries(data.services).forEach(([id, info]) => applyServiceResult(id, info));
-                document.getElementById('lastChecked').textContent = new Date().toLocaleTimeString();
-            } catch (err) {
-                clearTimeout(timeoutId);
-                if (seq !== statusFetchSeq) return;
-                console.warn('Status fetch failed:', err);
-                if (hasStatusSuccess) markStatusApiStale(); else setCheckingToUnknown();
-            }
-        }
-        
-        function refreshStatus() {
-            // Keep last-known badges on manual refresh once we have data;
-            // only the very first load shows the Checking state.
-            if (!hasStatusSuccess) setAllChecking();
-            fetchServiceStatus();
-        }
-        
-        function startStatusPolling(intervalMs = NORMAL_POLL_MS) {
-            stopStatusPolling();
-            statusPollInterval = setInterval(fetchServiceStatus, intervalMs);
-        }
-        
-        function stopStatusPolling() {
-            if (statusPollInterval) {
-                clearInterval(statusPollInterval);
-                statusPollInterval = null;
-            }
-        }
-        
-        async function triggerUpdate() {
-            const statusDiv = document.getElementById('updateStatus');
-            const confirmBtn = document.getElementById('confirmUpdateBtn');
-            
-            let adminToken = sessionStorage.getItem('servicepi_admin_token');
-            if (!adminToken) {
-                adminToken = prompt('Enter admin token to authorize system update:');
-                if (!adminToken) {
-                    statusDiv.className = 'status-message error';
-                    statusDiv.style.display = 'block';
-                    statusDiv.textContent = '❌ Admin token required for system updates.';
-                    return;
-                }
-                sessionStorage.setItem('servicepi_admin_token', adminToken);
-            }
-            
-            buildModalTable();
-            document.getElementById('modalServiceStatus').style.display = 'block';
-            setAllChecking();
-            
-            stopStatusPolling();
-            startStatusPolling(FAST_POLL_MS);
-            
-            confirmBtn.disabled = true;
-            statusDiv.className = 'status-message info';
-            statusDiv.style.display = 'block';
-            statusDiv.innerHTML = '⏳ Initiating system update… monitoring service status.';
-            
-            try {
-                const updateController = new AbortController();
-                const updateTimeoutId = setTimeout(() => updateController.abort(), 30000);
-                const response = await fetch('/api/system/update', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': 'Bearer ' + adminToken
-                    },
-                    body: JSON.stringify({
-                        action: 'update',
-                        timestamp: new Date().toISOString()
-                    }),
-                    signal: updateController.signal
-                });
-                clearTimeout(updateTimeoutId);
-                
-                if (response.status === 401) {
-                    sessionStorage.removeItem('servicepi_admin_token');
-                    statusDiv.className = 'status-message error';
-                    statusDiv.textContent = '❌ Invalid admin token. Please try again.';
-                    confirmBtn.disabled = false;
-                    stopStatusPolling();
-                    startStatusPolling(NORMAL_POLL_MS);
-                    fetchServiceStatus();
-                    return;
-                }
-                
-                if (response.ok) {
-                    const data = await response.json();
-                    statusDiv.className = 'status-message success';
-                    statusDiv.textContent = '✅ ' + (data.message || 'Update request accepted. Monitoring service status…');
-                    if (data.note) statusDiv.textContent += ' ' + data.note;
-                    confirmBtn.disabled = false;
-                    setTimeout(() => {
-                        stopStatusPolling();
-                        startStatusPolling(NORMAL_POLL_MS);
-                    }, UPDATE_FAST_POLL_DURATION_MS);
-                } else {
-                    throw new Error('Update request failed with status: ' + response.status);
-                }
-            } catch (error) {
-                console.error('Update error:', error);
-                statusDiv.className = 'status-message error';
-                statusDiv.textContent = '❌ Update failed: ' + error.message + '. Please check logs or try again later.';
-                confirmBtn.disabled = false;
-                stopStatusPolling();
-                startStatusPolling(NORMAL_POLL_MS);
-                fetchServiceStatus();
-            }
-        }
-    </script>
+<header class="topbar"><span class="dot" id="topDot"></span><b>ServicePi</b><span class="hint">Unified dashboard</span><span class="spacer"></span><span class="hint" id="collectorBadge">metrics: connecting…</span><button type="button" id="updateBtn">Update stack</button><button type="button" data-theme-toggle>Toggle theme</button><a href="/settings.html"><button type="button">Settings</button></a></header>
+<div id="updateStatus" class="hint" role="status"></div>
+<main class="v6">
+<div class="healthstrip"><span class="dot" id="v6Dot"></span><span class="hint">Stack health</span><b id="v6Health">—</b><span id="v6Counts">checking…</span><span style="flex:1"></span><span class="hint">uptime</span> <b id="v6Uptime">—</b><span class="hint">refreshes every 10s</span></div>
+<nav class="tabs" id="v6Tabs" aria-label="Dashboard views">
+<button type="button" data-pane="overview" aria-pressed="true">Overview</button>
+<button type="button" data-pane="stack" aria-pressed="false">Stack</button>
+<button type="button" data-pane="system" aria-pressed="false">System</button>
+<button type="button" data-pane="events" aria-pressed="false">Events</button>
+<button type="button" data-pane="sensors" aria-pressed="false">Sensors</button>
+</nav>
+<div class="pane active" data-pane="overview"><div class="attention" id="v6Attention" style="display:none"></div><div class="grid" id="v6Grid"></div><p class="hint">Live data from /api/services/status and /api/system/metrics. Click a card or its Launch button to open the app.</p></div>
+<div class="pane" data-pane="stack"><h2>Docker stack — swimlanes</h2><div id="v6Lanes"></div><h2>Services table</h2><table><thead><tr><th>service</th><th>status</th><th>cpu</th><th>mem</th><th>restarts</th><th>up</th></tr></thead><tbody id="v6Table"></tbody></table></div>
+<div class="pane" data-pane="system"><div class="collector-warning" id="metricsWarning" style="display:none">Metrics collector not reporting yet — showing HTTP status only. Install scripts/collect-metrics.py on the host (see docs/METRICS.md).</div><h2>Host system</h2><svg id="hostChart" viewBox="0 0 600 140" preserveAspectRatio="none" role="img" aria-label="Host CPU history"></svg><div class="kv" id="v6System" style="margin-top:14px"></div></div>
+<div class="pane" data-pane="events"><h2>Event feed</h2><div class="feed" id="v6Feed"></div><p class="hint">Status changes detected by this dashboard since page load. History older than this session is not stored.</p></div>
+<div class="pane" data-pane="sensors"><h2>Sensors (IoT API)</h2><div class="kv" id="v6Sensors"></div></div>
+</main>
+<script src="/assets/theme.js"></script>
+<script>
+'use strict';
+/* Static display metadata only. Health comes from /api/services/status;
+   CPU/memory/restarts from /api/system/metrics (host collector). */
+const SERVICES = [
+  {id: 'nginx', name: 'Reverse proxy', icon: '◎', port: 80, container: 'servicepi-proxy'},
+  {id: 'portainer', name: 'Portainer', icon: '▣', port: 9000, container: 'servicepi-portainer'},
+  {id: 'iot-api', name: 'IoT API', icon: '⌁', port: 8080, container: 'servicepi-iot'},
+  {id: 'pihole', name: 'Pi-hole', icon: '⛨', port: 8053, container: 'servicepi-pihole'},
+  {id: 'n8n', name: 'n8n', icon: '⚙', port: 5678, container: 'servicepi-n8n'},
+  {id: 'wordpress', name: 'WordPress', icon: '✎', port: 8081, container: 'servicepi-wordpress'},
+  {id: 'openwebui', name: 'OpenWebUI', icon: '◈', port: 3000, container: 'servicepi-openwebui'},
+  {id: 'searxng', name: 'SearXNG', icon: '⌕', port: 8888, container: 'servicepi-searxng'},
+  {id: 'wordpress-db', name: 'WordPress DB', icon: '▤', port: 'internal', container: 'servicepi-wordpress-db'},
+  {id: 'web-backend', name: 'Web backend', icon: '⌂', port: 'internal', container: 'servicepi-web-backend'}
+];
+const HISTORY = {};        // service id -> last 12 cpu samples
+const hostHistory = [];    // host cpu samples
+let lastStatus = {};
+let events = [];
+let firstPoll = true;
+function esc(v) { return String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+function fmtUptime(seconds) {
+  if (seconds == null || !isFinite(seconds)) return '—';
+  const d = Math.floor(seconds / 86400), h = Math.floor(seconds % 86400 / 3600), m = Math.floor(seconds % 3600 / 60);
+  return d ? d + 'd ' + h + 'h' : h + 'h ' + m + 'm';
+}
+function memMb(text) {
+  if (!text) return null;
+  const m = String(text).match(/^([0-9.]+)\s*(KiB|MiB|GiB|MB|GB)$/i);
+  if (!m) return null;
+  const v = parseFloat(m[1]);
+  return m[2].toLowerCase().startsWith('g') ? Math.round(v * 1024) : Math.round(v);
+}
+function statusClass(s) { return s === 'running' ? '' : s === 'degraded' ? 'warn' : 'bad'; }
+function launchUrl(s) { return s.port === 'internal' ? null : 'http://' + location.hostname + ':' + s.port; }
+function sparkSVG(id) {
+  const h = HISTORY[id] || [];
+  if (h.length < 2) return '';
+  const max = Math.max.apply(null, h.concat([1]));
+  const pts = h.map(function (v, i) { return (i / (h.length - 1) * 60).toFixed(1) + ',' + (16 - (v / max) * 14).toFixed(1); }).join(' ');
+  return '<svg class="spark" viewBox="0 0 60 18" preserveAspectRatio="none" aria-hidden="true"><polyline points="' + pts + '"/></svg>';
+}
+async function fetchJSON(url) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(function () { ctrl.abort(); }, 8000);
+  try {
+    const r = await fetch(url, {headers: {'Accept': 'application/json', 'Cache-Control': 'no-cache'}, signal: ctrl.signal});
+    return {ok: r.ok, status: r.status, body: await r.json().catch(function () { return {}; })};
+  } finally { clearTimeout(timer); }
+}
+function svcCard(s, st, c) {
+  const url = launchUrl(s);
+  const status = st ? st.status : (c ? (c.state === 'running' ? 'running' : 'down') : 'unknown');
+  const cpu = c && c.cpu_percent != null ? c.cpu_percent : null;
+  const mem = c ? (memMb(c.mem_usage) != null ? memMb(c.mem_usage) + ' MB' : (c.mem_percent != null ? c.mem_percent + '% mem' : '—')) : '—';
+  const meta = esc(s.id) + ' - :' + esc(s.port) + '<br>' + esc(c ? (c.image || '') : '') + (c && c.restarts != null ? ' - restarts ' + esc(c.restarts) : '');
+  return '<article class="svc" tabindex="0"' + (url ? ' data-launch="' + esc(url) + '"' : '') + '><h3><span class="dot ' + statusClass(status) + '"></span>' + esc(s.name) + '</h3>'
+    + '<div class="bar"' + (cpu != null && cpu > 80 ? ' hot' : '') + '><i style="width:' + Math.min(100, (cpu || 0) * 6) + '%"></i></div>'
+    + '<div style="font-size:.9rem;margin-top:6px">' + (cpu != null ? cpu + '% CPU' : 'CPU —') + ' - ' + esc(mem) + '</div>'
+    + '<div class="meta">' + meta + '</div>' + sparkSVG(s.id)
+    + (url ? '<a class="launch" href="' + esc(url) + '" target="_blank" rel="noopener">Launch →</a>' : '<span class="internal">internal only</span>') + '</article>';
+}
+function renderHostChart() {
+  const svg = document.getElementById('hostChart');
+  if (!hostHistory.length) { svg.innerHTML = '<text x="12" y="24" fill="var(--muted)">Collecting host CPU history…</text>'; return; }
+  const w = 600, h = 140, pad = 8;
+  const pts = hostHistory.map(function (v, i) { return (pad + i * (w - 2 * pad) / Math.max(1, hostHistory.length - 1)).toFixed(1) + ',' + (h - pad - Math.min(100, v) / 100 * (h - 2 * pad)).toFixed(1); }).join(' ');
+  svg.innerHTML = '<polyline points="' + pts + '" fill="none" stroke="var(--accent)" stroke-width="2"/>';
+}
+function kvItem(label, value) { return '<div><div class="hint">' + esc(label) + '</div><b>' + esc(value) + '</b></div>'; }
+function render(statusBody, metrics, sensorBody) {
+  const byStatus = (statusBody && statusBody.services) || {};
+  const byContainer = {};
+  (metrics && metrics.containers || []).forEach(function (c) { if (c.name) byContainer[c.name] = c; });
+  const merged = SERVICES.map(function (s) { return {meta: s, status: byStatus[s.id] || null, container: byContainer[s.container] || null}; });
+  merged.forEach(function (m) { if (m.container && m.container.cpu_percent != null) { (HISTORY[m.meta.id] = HISTORY[m.meta.id] || []).push(m.container.cpu_percent); if (HISTORY[m.meta.id].length > 12) HISTORY[m.meta.id].shift(); } });
+  const checked = merged.filter(function (m) { return m.status; });
+  const running = checked.filter(function (m) { return m.status.status === 'running'; });
+  const pct = checked.length ? Math.round(running.length / checked.length * 100) + '%' : '—';
+  document.getElementById('v6Health').textContent = pct;
+  document.getElementById('v6Counts').textContent = checked.length ? running.length + ' of ' + checked.length + ' checked running' : 'status unavailable';
+  const dotClass = checked.length && running.length === checked.length ? '' : (checked.some(function (m) { return m.status.status === 'degraded'; }) ? ' warn' : ' bad');
+  document.getElementById('v6Dot').className = 'dot' + dotClass;
+  document.getElementById('topDot').className = 'dot' + dotClass;
+  document.getElementById('v6Uptime').textContent = metrics && metrics.host && metrics.host.uptime_seconds != null ? fmtUptime(metrics.host.uptime_seconds) : '—';
+  const attention = document.getElementById('v6Attention');
+  const issues = merged.filter(function (m) { return m.status && m.status.status !== 'running'; }).map(function (m) { return m.meta.name + ' (' + m.status.status + ')'; });
+  const hot = merged.filter(function (m) { return m.container && m.container.restarts >= 2; }).map(function (m) { return m.meta.name; });
+  const parts = [];
+  if (issues.length) parts.push(issues.join(', '));
+  if (hot.length) parts.push('restarted >=2x: ' + hot.join(', '));
+  attention.style.display = parts.length ? 'flex' : 'none';
+  attention.innerHTML = parts.length ? '<b>Needs attention:</b><span>' + esc(parts.join(' - ')) + '</span>' : '';
+  document.getElementById('v6Grid').innerHTML = merged.map(function (m) { return svcCard(m.meta, m.status, m.container); }).join('');
+  document.getElementById('v6Lanes').innerHTML = merged.map(function (m) { const cpu = m.container ? m.container.cpu_percent : null; return '<div class="lane"><div class="head"><span>' + esc(m.meta.id) + '</span><span>' + (cpu != null ? cpu + '% CPU - ' + (memMb(m.container.mem_usage) != null ? memMb(m.container.mem_usage) + ' MB' : '—') : 'metrics unavailable') + '</span></div><div class="bar"><i style="width:' + Math.min(100, (cpu || 0) * 6) + '%"></i></div></div>'; }).join('');
+  document.getElementById('v6Table').innerHTML = merged.map(function (m) { const c = m.container; return '<tr><td>' + esc(m.meta.id) + '</td><td>' + esc(m.status ? m.status.status : (c ? c.state || 'unknown' : 'unknown')) + '</td><td>' + (c && c.cpu_percent != null ? c.cpu_percent + '%' : '—') + '</td><td>' + (memMb(c ? c.mem_usage : null) != null ? memMb(c.mem_usage) + ' MB' : '—') + '</td><td>' + (c && c.restarts != null ? c.restarts : '—') + '</td><td>' + fmtUptime(c ? c.uptime_seconds : null) + '</td></tr>'; }).join('');
+  const host = (metrics && metrics.host) || null;
+  document.getElementById('metricsWarning').style.display = host ? 'none' : 'flex';
+  document.getElementById('collectorBadge').textContent = host ? 'metrics: live' : 'metrics: not reporting';
+  if (host) {
+    if (host.cpu_percent != null) { hostHistory.push(host.cpu_percent); if (hostHistory.length > 24) hostHistory.shift(); }
+    document.getElementById('v6System').innerHTML = [kvItem('CPU', host.cpu_percent != null ? host.cpu_percent + '%' : '—'), kvItem('Memory', host.mem_percent != null ? host.mem_percent + '%' : '—'), kvItem('Disk', host.disk_percent != null ? host.disk_percent + '% (' + (host.disk_used_gb != null ? host.disk_used_gb + ' / ' + host.disk_total_gb + ' GB' : '') + ')' : '—'), kvItem('Temperature', host.temperature_c != null ? host.temperature_c + ' °C' : 'not available'), kvItem('Load average', host.load_average ? host.load_average.join(' ') : '—'), kvItem('Uptime', fmtUptime(host.uptime_seconds))].join('');
+    renderHostChart();
+  }
+  const sensors = (sensorBody && sensorBody.sensors) || {};
+  const labels = {temperature_sensor: 'Temperature', humidity_sensor: 'Humidity', motion_sensor: 'Motion'};
+  const entries = Object.keys(sensors).filter(function (k) { return labels[k]; });
+  document.getElementById('v6Sensors').innerHTML = entries.length ? entries.map(function (k) { const s = sensors[k]; const val = k === 'motion_sensor' ? (s.last_reading ? 'Motion detected' : 'No motion') : (s.last_reading != null ? s.last_reading + ' ' + (s.unit || '') : '—'); return '<div><div class="hint">' + esc(labels[k]) + '</div><b>' + esc(val) + '</b> <span class="hint">' + esc(s.status || '') + '</span></div>'; }).join('') : '<p class="hint">No sensor data yet.</p>';
+}
+async function refresh() {
+  const [statusRes, metricsRes, sensorRes] = await Promise.allSettled([fetchJSON('/api/services/status'), fetchJSON('/api/system/metrics'), fetchJSON('/api/sensors')]);
+  const statusBody = statusRes.status === 'fulfilled' && statusRes.value.ok ? statusRes.value.body : null;
+  const metrics = metricsRes.status === 'fulfilled' && metricsRes.value.ok ? metricsRes.value.body : null;
+  const sensorBody = sensorRes.status === 'fulfilled' && sensorRes.value.ok ? sensorRes.value.body : null;
+  if (statusBody && statusBody.services) {
+    Object.keys(statusBody.services).forEach(function (id) {
+      const prev = lastStatus[id];
+      if (prev && prev !== statusBody.services[id].status) events.unshift({time: new Date().toLocaleTimeString(), text: SERVICES.filter(function (s) { return s.id === id; })[0].name + ': ' + prev + ' → ' + statusBody.services[id].status});
+    });
+    lastStatus = Object.fromEntries(Object.entries(statusBody.services).map(function ([k, v]) { return [k, v.status]; }));
+    if (firstPoll) events.unshift({time: new Date().toLocaleTimeString(), text: 'Dashboard connected to /api/services/status'});
+    firstPoll = false;
+    if (events.length > 30) events.length = 30;
+    document.getElementById('v6Feed').innerHTML = events.length ? events.map(function (ev) { return '<div class="ev"><time>' + esc(ev.time) + '</time> ' + esc(ev.text) + '</div>'; }).join('') : '<p class="hint">No status changes yet.</p>';
+  }
+  render(statusBody, metrics, sensorBody);
+}
+document.getElementById('v6Tabs').addEventListener('click', function (e) {
+  const b = e.target.closest('button[data-pane]'); if (!b) return;
+  document.querySelectorAll('#v6Tabs button').forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+  document.querySelectorAll('.v6 .pane').forEach(function (p) { p.classList.toggle('active', p.dataset.pane === b.dataset.pane); });
+});
+document.addEventListener('click', function (e) {
+  const card = e.target.closest('[data-launch]');
+  if (!card || e.target.closest('a')) return;
+  window.open(card.dataset.launch, '_blank', 'noopener');
+});
+document.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.matches && e.target.matches('[data-launch]')) window.open(e.target.dataset.launch, '_blank', 'noopener'); });
+document.getElementById('updateBtn').addEventListener('click', async function () {
+  const msg = document.getElementById('updateStatus');
+  const token = window.prompt('ADMIN_TOKEN (required for system updates):');
+  if (!token) return;
+  try {
+    const r = await fetch('/api/system/update', {method: 'POST', headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token}, body: '{}'});
+    msg.textContent = r.status === 202 ? 'Update accepted on the host. Run scripts/update-pi.sh on the host to complete it.' : 'Update request rejected (' + r.status + ').';
+  } catch (err) { msg.textContent = 'Update request failed: ' + err.message; }
+});
+ServicePiTheme.init();
+refresh();
+setInterval(refresh, 10000);
+</script>
 </body>
 </html>

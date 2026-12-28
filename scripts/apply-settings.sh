@@ -31,11 +31,14 @@ from pathlib import Path
 # Only these keys map 1:1 onto .env variables. Runtime-only keys
 # (service_name, log_level, update_interval, *_pin) are read by the IoT
 # service from settings.json itself and must NOT be written to .env.
+# Keep in sync with the restart-effect keys in configs/iot/settings_store.py.
+# Removed from the Settings UI (#160): COMPOSE_PROJECT_NAME (new stack),
+# WORDPRESS_DB_PASSWORD / WORDPRESS_DB_ROOT_PASSWORD (live DB volumes).
 ENV_KEYS = {
-    'COMPOSE_PROJECT_NAME', 'TZ', 'PI_IP', 'CORS_ORIGINS', 'PIHOLE_DNS',
+    'TZ', 'PI_IP', 'CORS_ORIGINS', 'PIHOLE_DNS',
     'PIHOLE_PASSWORD', 'N8N_HOST', 'N8N_WEBHOOK_URL', 'N8N_TIMEZONE',
     'WORDPRESS_DB_USER', 'WORDPRESS_DB_NAME', 'WORDPRESS_TABLE_PREFIX',
-    'WORDPRESS_DB_PASSWORD', 'WORDPRESS_DB_ROOT_PASSWORD', 'OLLAMA_BASE_URL',
+    'OLLAMA_BASE_URL',
     'OPENWEBUI_SECRET_KEY', 'ENABLE_RAG_WEB_SEARCH', 'RAG_WEB_SEARCH_ENGINE',
     'SEARXNG_SECRET_KEY', 'SEARXNG_BASE_URL', 'SEARXNG_QUERY_URL', 'ADMIN_TOKEN',
 }
