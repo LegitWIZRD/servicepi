@@ -104,6 +104,9 @@ jobs:
         python -m pip install -q -r configs/iot/requirements.txt pytest
         python -m pytest configs/iot/tests -q
 
+    - name: Test .env provisioning (ensure-env.sh)
+      run: python -m pytest scripts/tests -q
+
     - name: Check configuration files
       run: |
         # Basic validation of config files
