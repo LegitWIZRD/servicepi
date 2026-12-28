@@ -125,36 +125,22 @@ The installation script will:
 4. Create a dedicated `servicepi` user
 5. Clone the repository to `/opt/servicepi`
 6. Configure UFW firewall
-7. Set up systemd services for automatic updates
-8. Display next steps
+7. Provision `.env` with generated secrets (via `scripts/ensure-env.sh`) and validate the compose file
+8. Enable the daily update timer **only after** a successful first deploy
+9. Display next steps
 
 #### Step 5: Configure Environment Variables
 
-```bash
-# Navigate to the installation directory
-cd /opt/servicepi
-
-# Copy the example environment file
-sudo cp .env.example .env
-
-# Edit the environment file with your settings
-sudo nano .env
-```
-
-Important environment variables to configure:
+There is no manual `cp .env.example .env` step. `scripts/install.sh` runs `scripts/ensure-env.sh` before deploying: it creates `/opt/servicepi/.env` from the template and generates random values for every compose-required secret (`PIHOLE_PASSWORD`, `WORDPRESS_DB_PASSWORD`, `WORDPRESS_DB_ROOT_PASSWORD`, `OPENWEBUI_SECRET_KEY`, `SEARXNG_SECRET_KEY`) plus `ADMIN_TOKEN` on fresh installs. The file is mode `0600`; secrets are never printed. Updates backfill only missing/empty values and never rotate live secrets.
 
 ```bash
-# Project name (default: servicepi)
-COMPOSE_PROJECT_NAME=servicepi
+# Read the generated values (Pi-hole password, ADMIN_TOKEN, WordPress DB passwords)
+sudo grep -E '^(PIHOLE_PASSWORD|ADMIN_TOKEN|WORDPRESS_DB_.*PASSWORD)=' /opt/servicepi/.env
 
-# Timezone (adjust for your location)
-TZ=America/New_York
-
-# Pi-hole password (CHANGE THIS!)
-PIHOLE_PASSWORD=your-secure-password-here
-
-# Your Raspberry Pi's IP address
-PI_IP=192.168.1.100
+# Adjust non-secret settings (timezone, Pi IP, Ollama URL) if needed,
+# then restart the affected services -- or use the Settings page
+# at http://your-pi-ip/settings.html
+sudo nano /opt/servicepi/.env
 ```
 
 #### Step 6: Review and Customize Docker Compose
@@ -177,13 +163,13 @@ sudo nano /opt/servicepi/docker-compose.yml
 cd /opt/servicepi
 
 # Start all services
-sudo docker-compose up -d
+sudo docker compose --env-file /opt/servicepi/.env -f /opt/servicepi/docker-compose.yml up -d
 
 # Check service status
-sudo docker-compose ps
+sudo docker compose --env-file /opt/servicepi/.env -f /opt/servicepi/docker-compose.yml ps
 
 # View logs
-sudo docker-compose logs -f
+sudo docker compose --env-file /opt/servicepi/.env -f /opt/servicepi/docker-compose.yml logs -f
 ```
 
 ### Method 2: Quick Installation (Less Secure)
@@ -205,16 +191,16 @@ sudo bash /tmp/servicepi-install.sh
 
 ## Post-Installation Setup
 
-### 1. Change Default Passwords
+### 1. Review the Generated Passwords
 
 #### Pi-hole
 
+The Pi-hole password was generated into `/opt/servicepi/.env` during install (see Step 5). To change it after installation:
+
 ```bash
-# Option 1: Set password via environment variable (already done if you edited .env)
-# Option 2: Set password after installation
+# Change it on the Pi-hole container
 docker exec -it servicepi-pihole pihole -a -p
 ```
-
 #### Portainer
 
 1. Access Portainer at `http://your-pi-ip:9000`
@@ -286,28 +272,18 @@ sudo systemctl restart docker
 
 # Restart services
 cd /opt/servicepi
-sudo docker-compose down
-sudo docker-compose up -d
+sudo docker compose --env-file /opt/servicepi/.env -f /opt/servicepi/docker-compose.yml down
+sudo docker compose --env-file /opt/servicepi/.env -f /opt/servicepi/docker-compose.yml up -d
 ```
 
 ### 5. Enable Pi-hole DNS (Optional)
 
-By default, Pi-hole DNS ports (53) are commented out to avoid conflicts. To enable network-wide DNS filtering:
+By default, Pi-hole DNS (:53) is not published. Enable it with the tracked override:
 
 ```bash
-# Edit docker-compose.yml
-sudo nano /opt/servicepi/docker-compose.yml
+sudo /opt/servicepi/scripts/enable-pihole-dns.sh
 
-# Uncomment the DNS ports in the pihole service section:
-# ports:
-#   - "53:53/tcp"
-#   - "53:53/udp"
-
-# Restart Pi-hole
-cd /opt/servicepi
-sudo docker-compose up -d pihole
-
-# Configure your devices to use your Pi's IP as DNS server
+# Then configure your devices to use your Pi's IP as DNS server
 # Example: Set DNS to 192.168.1.100 (your Pi's IP)
 ```
 
@@ -318,7 +294,7 @@ sudo docker-compose up -d pihole
 ```bash
 # Check all containers are running
 cd /opt/servicepi
-sudo docker-compose ps
+sudo docker compose --env-file /opt/servicepi/.env -f /opt/servicepi/docker-compose.yml ps
 
 # Check web dashboard
 curl http://localhost/health
@@ -346,16 +322,16 @@ From a computer on the same network:
 
 ```bash
 # All services
-sudo docker-compose -f /opt/servicepi/docker-compose.yml logs
+sudo docker compose --env-file /opt/servicepi/.env -f /opt/servicepi/docker-compose.yml logs
 
 # Specific service
-sudo docker-compose -f /opt/servicepi/docker-compose.yml logs web-backend
-sudo docker-compose -f /opt/servicepi/docker-compose.yml logs iot-service
-sudo docker-compose -f /opt/servicepi/docker-compose.yml logs portainer
-sudo docker-compose -f /opt/servicepi/docker-compose.yml logs pihole
+sudo docker compose --env-file /opt/servicepi/.env -f /opt/servicepi/docker-compose.yml logs web-backend
+sudo docker compose --env-file /opt/servicepi/.env -f /opt/servicepi/docker-compose.yml logs iot-service
+sudo docker compose --env-file /opt/servicepi/.env -f /opt/servicepi/docker-compose.yml logs portainer
+sudo docker compose --env-file /opt/servicepi/.env -f /opt/servicepi/docker-compose.yml logs pihole
 
 # Follow logs in real-time
-sudo docker-compose -f /opt/servicepi/docker-compose.yml logs -f
+sudo docker compose --env-file /opt/servicepi/.env -f /opt/servicepi/docker-compose.yml logs -f
 ```
 
 ## Troubleshooting
@@ -374,8 +350,8 @@ sudo systemctl restart docker
 
 # Recreate containers
 cd /opt/servicepi
-sudo docker-compose down
-sudo docker-compose up -d
+sudo docker compose --env-file /opt/servicepi/.env -f /opt/servicepi/docker-compose.yml down
+sudo docker compose --env-file /opt/servicepi/.env -f /opt/servicepi/docker-compose.yml up -d
 ```
 
 ### Port Conflicts
@@ -432,81 +408,3 @@ sudo ls -l /opt/servicepi-backups/
 # Restore specific backup
 sudo rm -rf /opt/servicepi
 sudo cp -r /opt/servicepi-backups/servicepi-backup-YYYYMMDD-HHMMSS /opt/servicepi
-
-# Restart services
-cd /opt/servicepi
-sudo docker-compose up -d
-```
-
-### NVMe Storage Issues
-
-```bash
-# Check mount
-df -h | grep docker-storage
-
-# Check fstab entry
-grep docker-storage /etc/fstab
-
-# Remount
-sudo umount /opt/docker-storage
-sudo mount /opt/docker-storage
-
-# Check Docker data root
-docker info | grep "Docker Root Dir"
-```
-
-## Uninstallation
-
-If you need to uninstall ServicePi, use the uninstall script:
-
-```bash
-# Review the uninstall script first
-less /opt/servicepi/scripts/uninstall.sh
-
-# Run interactively
-sudo /opt/servicepi/scripts/uninstall.sh
-
-# Or choose a mode explicitly
-sudo /opt/servicepi/scripts/uninstall.sh --partial
-sudo /opt/servicepi/scripts/uninstall.sh --full
-```
-
-- **Partial uninstall** keeps ServicePi data and the installation directory intact while removing containers and update automation.
-- **Full uninstall** removes the installation, deletes data, and reformats any configured storage used by ServicePi.
-
-## Next Steps
-
-After installation, you can:
-
-1. **Customize the web dashboard**: Edit `/opt/servicepi/configs/web/index.html`
-2. **Configure IoT service**: Edit `/opt/servicepi/configs/iot/config.ini`
-3. **Add custom services**: Edit `/opt/servicepi/docker-compose.yml`
-4. **Configure Pi-hole blocklists**: Edit `/opt/servicepi/configs/pihole/adlists.list`
-5. **Set up VPN for remote access**: Consider WireGuard or Tailscale
-
-## Additional Resources
-
-- [ServicePi README](README.md)
-- [Security Policy](SECURITY.md)
-- [GitHub Repository](https://github.com/LegitWIZRD/servicepi)
-- [Docker Documentation](https://docs.docker.com/)
-- [Raspberry Pi Documentation](https://www.raspberrypi.com/documentation/)
-- [Pi-hole Documentation](https://docs.pi-hole.net/)
-- [Portainer Documentation](https://docs.portainer.io/)
-
-## Getting Help
-
-If you encounter issues:
-
-1. Check the [Troubleshooting](#troubleshooting) section above
-2. Review the logs for error messages
-3. Search existing [GitHub Issues](https://github.com/LegitWIZRD/servicepi/issues)
-4. Open a new issue with:
-   - Detailed description of the problem
-   - Steps to reproduce
-   - Log output
-   - System information (OS version, Pi model, etc.)
-
-## Contributing
-
-Contributions are welcome! Please see the repository README for contribution guidelines.
