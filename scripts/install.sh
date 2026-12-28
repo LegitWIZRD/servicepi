@@ -81,7 +81,12 @@ chmod +x "$INSTALL_DIR/scripts/ensure-env.sh"
 log "Setting up NVMe storage for Docker containers..."
 if [ -f "$INSTALL_DIR/scripts/setup-nvme-storage.sh" ]; then
     chmod +x "$INSTALL_DIR/scripts/setup-nvme-storage.sh"
-    "$INSTALL_DIR/scripts/setup-nvme-storage.sh"
+    if [ -n "${SERVICEPI_STORAGE_FOLDER:-}" ]; then
+        # Explicitly chosen folder: no prompt, same validation as --folder.
+        "$INSTALL_DIR/scripts/setup-nvme-storage.sh" --folder "$SERVICEPI_STORAGE_FOLDER" --yes
+    else
+        "$INSTALL_DIR/scripts/setup-nvme-storage.sh"
+    fi
 else
     warning "NVMe setup script not found, skipping NVMe storage setup"
 fi
