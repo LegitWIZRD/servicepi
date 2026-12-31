@@ -176,6 +176,8 @@ server {
     add_header X-Content-Type-Options nosniff always;
     add_header Strict-Transport-Security "max-age=63072000; includeSubDomains" always;
 
+    # Pi-hole v6 serves the admin UI at /admin; root returns 404.
+    location = / { return 301 /admin$args; }
     location / {
         proxy_pass http://pihole:80/;
         proxy_set_header Host $http_host;
