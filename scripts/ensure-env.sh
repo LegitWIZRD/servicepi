@@ -1,6 +1,6 @@
 #!/bin/bash
 # ServicePi .env provisioning -- single source of truth for install.sh,
-# update-pi.sh and agent-install.sh.
+# install.sh and update-pi.sh (via servicepi.sh).
 #
 # Why: docker-compose.yml marks five variables required with ${VAR:?}
 # (PIHOLE_PASSWORD, WORDPRESS_DB_PASSWORD, WORDPRESS_DB_ROOT_PASSWORD,

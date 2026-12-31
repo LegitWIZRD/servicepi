@@ -1,0 +1,40 @@
+# Pre-commit hooks configuration for ServicePi
+#
+# This file provides pre-commit hooks to ensure code quality and security.
+# To use pre-commit hooks:
+#
+# 1. Install pre-commit:
+#    pip install pre-commit
+#
+# 2. Rename this file to .pre-commit-config.yaml (remove the .example extension)
+#
+# 3. Install the hooks:
+#    pre-commit install
+#
+# 4. (Optional) Run against all files:
+#    pre-commit run --all-files
+#
+# Learn more: https://pre-commit.com/
+
+repos:
+  # General file checks
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v4.5.0
+    hooks:
+      - id: trailing-whitespace
+        exclude: ^.*\.(md|rst)$
+      - id: end-of-file-fixer
+      - id: check-yaml
+        args: ['--allow-multiple-documents']
+      - id: check-added-large-files
+        args: ['--maxkb=1000']
+      - id: check-merge-conflict
+      - id: detect-private-key
+      - id: mixed-line-ending
+        args: ['--fix=lf']
+
+  # Shell script linting
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    rev: v0.10.0
+    hooks:
+      - id: shellcheck

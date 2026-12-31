@@ -27,7 +27,7 @@ ServicePi provides a complete infrastructure-as-code solution for running Docker
 - 💾 **NVMe storage setup** for optimal container performance
 - 📁 **Settings page** for changing timezone, DNS, URLs and passwords without editing files
 - 📊 **Host metrics** (opt-in collector) for CPU/memory in the unified dashboard
-- 🤖 **Agent-friendly installer** (`scripts/agent-install.sh`) for unattended, secret-safe setup
+- **Single entry point** (`scripts/servicepi.sh`) for install, update, and uninstall
 - 📂 **Folder storage fallback** when no spare NVMe drive is available
 
 ## Quick Start
@@ -47,7 +47,7 @@ cd /tmp/servicepi-install
 less scripts/install.sh
 
 # Once verified, run the installation script
-sudo ./scripts/install.sh
+sudo ./scripts/servicepi.sh install
 ```
 
 **After Installation:**
@@ -62,7 +62,7 @@ sudo grep -E '^(PIHOLE_PASSWORD|ADMIN_TOKEN|WORDPRESS_DB_.*PASSWORD)=' /opt/serv
 sudo nano /opt/servicepi/.env
 ```
 
-Prefer unattended setup? `SERVICEPI_TZ=America/Chicago sudo ./scripts/agent-install.sh` does the same provisioning without prompts (see `docs/AGENT_INSTALL_PROMPT.md`).
+Unattended setup is the same command with flags: `SERVICEPI_TZ=America/Chicago sudo ./scripts/servicepi.sh install --yes` (see `docs/AGENT_INSTALL_PROMPT.md`).
 
 For complete installation instructions with security best practices, see [INSTALL.md](INSTALL.md).
 
@@ -116,7 +116,7 @@ servicepi/
 │   └── searxng/        # SearXNG settings
 ├── scripts/            # Deployment and management scripts
 │   ├── install.sh      # Interactive installation
-│   ├── agent-install.sh # Unattended, secret-safe installation
+│   ├── servicepi.sh     # Single entry point: install / update / uninstall
 │   ├── update-pi.sh    # Update deployment script
 │   ├── ensure-env.sh    # .env provisioning (shared by all installers)
 │   ├── enable-pihole-dns.sh
@@ -149,7 +149,7 @@ The unified dashboard (Overview / Stack / System / Events / Sensors tabs) shows 
 - Service cards with launch links, CPU bars and sparklines
 - Host system panel with CPU history chart
 - **Settings page** (`/settings.html`): change timezone, Pi-hole DNS, URLs and passwords without editing files. Restart-type changes are staged and applied on the host by `scripts/apply-settings.sh` — see [docs/SETTINGS.md](docs/SETTINGS.md).
-- **Host metrics collector** (opt-in): `scripts/collect-metrics.py` runs on the host and writes JSON the API serves read-only. Install with `SERVICEPI_METRICS=1 sudo scripts/install-metrics.sh --yes` (or `SERVICEPI_METRICS=1` on `agent-install.sh`) — see [docs/METRICS.md](docs/METRICS.md). Without it, the dashboard shows HTTP status only.
+- **Host metrics collector** (opt-in): `scripts/collect-metrics.py` runs on the host and writes JSON the API serves read-only. Install with `SERVICEPI_METRICS=1 sudo scripts/install-metrics.sh --yes` (or `--metrics` on `servicepi.sh install`) — see [docs/METRICS.md](docs/METRICS.md). Without it, the dashboard shows HTTP status only.
 #### Container Management (Portainer)
 - Web-based Docker management interface
 - Monitor container status and logs
@@ -287,12 +287,12 @@ sudo systemctl enable --now servicepi-update.timer
 Update your Pi services manually:
 
 ```bash
-sudo /opt/servicepi/scripts/update-pi.sh
+sudo /opt/servicepi/scripts/servicepi.sh update
 ```
 
 ### Container Updates: `:latest` + Dependabot
 
-All images in `docker-compose.yml` use `:latest`, so `sudo /opt/servicepi/scripts/update-pi.sh` (or the daily timer) pulls the newest releases on each update. There is no pinned-version workflow to keep in sync.
+All images in `docker-compose.yml` use `:latest`, so `sudo /opt/servicepi/scripts/servicepi.sh update` (or the daily timer) pulls the newest releases on each update. There is no pinned-version workflow to keep in sync.
 
 **Dependabot** (`.github/dependabot.yml`) proposes weekly pull requests for Docker images, IoT Python dependencies, and GitHub Actions — review and merge those PRs. Review changes before merging; test on a dev Pi first if possible.
 
@@ -302,7 +302,7 @@ All images in `docker-compose.yml` use `:latest`, so `sudo /opt/servicepi/script
 
 ### Environment Variables
 
-Do not hand-copy `.env.example` to `.env`: `scripts/ensure-env.sh` (run by `install.sh`, `update-pi.sh` and `agent-install.sh`) creates `.env` and generates random values for the five compose-required secrets — `PIHOLE_PASSWORD`, `WORDPRESS_DB_PASSWORD`, `WORDPRESS_DB_ROOT_PASSWORD`, `OPENWEBUI_SECRET_KEY`, `SEARXNG_SECRET_KEY` — plus `ADMIN_TOKEN` on fresh installs. Updates backfill only missing/empty values and never rotate live secrets. Edit `.env` directly for non-secret settings, or use the Settings page (`/settings.html`) for the common ones.
+Do not hand-copy `.env.example` to `.env`: `scripts/ensure-env.sh` (run by `servicepi.sh install` / `update`) creates `.env` and generates random values for the five compose-required secrets — `PIHOLE_PASSWORD`, `WORDPRESS_DB_PASSWORD`, `WORDPRESS_DB_ROOT_PASSWORD`, `OPENWEBUI_SECRET_KEY`, `SEARXNG_SECRET_KEY` — plus `ADMIN_TOKEN` on fresh installs. Updates backfill only missing/empty values and never rotate live secrets. Edit `.env` directly for non-secret settings, or use the Settings page (`/settings.html`) for the common ones.
 
 ```bash
 # Inspect the generated values (mode 0600; never printed by the scripts)
@@ -359,7 +359,7 @@ sudo /opt/servicepi/scripts/setup-nvme-storage.sh
 sudo /opt/servicepi/scripts/setup-nvme-storage.sh --folder /mnt/data/servicepi --yes
 
 # Or set it at install time:
-SERVICEPI_STORAGE_FOLDER=/mnt/data/servicepi sudo /opt/servicepi/scripts/install.sh
+SERVICEPI_STORAGE_FOLDER=/mnt/data/servicepi sudo /opt/servicepi/scripts/servicepi.sh install --yes
 ```
 
 Docker then uses `<folder>/docker` as its data root. Nothing is formatted and no `/etc/fstab` entry is added, and there is **no fixed-size file**: data grows with app usage up to the capacity of the filesystem the folder lives on. Restart Docker afterwards (`systemctl restart docker`) if it was already running. The script refuses system directories and the ServicePi checkout, requires at least 2 GiB free, and warns if the folder shares the system root filesystem (Docker data can then fill the root). Full uninstall cleans the daemon config only — your folder is never unmounted or reformatted.
@@ -510,7 +510,7 @@ docker compose --env-file /opt/servicepi/.env -f /opt/servicepi/docker-compose.y
    docker pull n8nio/n8n:latest
    
    # Run update script (now has automatic retry logic)
-   sudo /opt/servicepi/scripts/update-pi.sh
+   sudo /opt/servicepi/scripts/servicepi.sh update
    
    # See full documentation
    cat /opt/servicepi/docs/N8N_TAR_HEADER_FIX.md
@@ -570,7 +570,7 @@ docker compose --env-file /opt/servicepi/.env -f /opt/servicepi/docker-compose.y
 
 Create backup:
 ```bash
-sudo /opt/servicepi/scripts/update-pi.sh --backup-only
+sudo /opt/servicepi/scripts/servicepi.sh update --backup-only
 ```
 
 Restore from backup (the trailing `/.` includes dotfiles such as `.env`):

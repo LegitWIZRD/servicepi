@@ -11,7 +11,7 @@ ServicePi is a Raspberry Pi 5 Docker container management system with automated 
 - **Reverse Proxy**: Nginx for HTTP routing
 - **Services**:
   - Web dashboard (HTML/CSS/JavaScript)
-  - Portainer (container management UI)
+  - Portainer, Pi-hole (DNS via docker-compose.pihole-dns.yml override only), n8n, WordPress, OpenWebUI, SearXNG
   - IoT API service (Python Flask)
 - **CI/CD**: GitHub Actions with security scanning (Trivy)
 - **Storage**: Optional NVMe storage configuration
@@ -27,12 +27,12 @@ ServicePi is a Raspberry Pi 5 Docker container management system with automated 
 ## Coding Standards
 
 ### Shell Scripts
-- Use `set -e` for error handling
+- Use `set -euo pipefail` for error handling
 - Include descriptive comments and logging
 - Use color-coded output (RED, GREEN, YELLOW, NC)
 - Validate prerequisites (root access, dependencies)
 - Create backups before making changes
-- Follow existing patterns in `scripts/install.sh` and `scripts/update-pi.sh`
+- Single entry point is `scripts/servicepi.sh` (install/update/uninstall); install.sh and update-pi.sh are its implementations. Follow their patterns. HTTPS is port 443 only; service ports stay HTTP.
 
 ### Python (Flask API)
 - Use Python 3 with type hints where appropriate

@@ -3,12 +3,28 @@
 # ServicePi Installation Script
 # Run this script on your Raspberry Pi to set up the initial installation
 
-set -e
+set -euo pipefail
 
 # Configuration
 REPO_URL="https://github.com/LegitWIZRD/servicepi.git"
-INSTALL_DIR="/opt/servicepi"
+INSTALL_DIR="${SERVICEPI_INSTALL_DIR:-/opt/servicepi}"
 SERVICE_USER="servicepi"
+ASSUME_YES=0
+ENABLE_DNS=0
+INSTALL_METRICS=0
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --yes) ASSUME_YES=1; shift ;;
+    --enable-dns) ENABLE_DNS=1; shift ;;
+    --metrics) INSTALL_METRICS=1; shift ;;
+    --storage-folder) SERVICEPI_STORAGE_FOLDER="$2"; shift 2 ;;
+    -*) echo "Unknown option: $1" >&2; exit 1 ;;
+    *) INSTALL_DIR="$1"; shift ;;
+  esac
+done
+if [ "${SERVICEPI_YES:-0}" = "1" ]; then ASSUME_YES=1; fi
+if [ "${SERVICEPI_DNS:-0}" = "1" ]; then ENABLE_DNS=1; fi
+if [ "${SERVICEPI_METRICS:-0}" = "1" ]; then INSTALL_METRICS=1; fi
 
 # Colors for output
 RED='\033[0;31m'
@@ -49,7 +65,7 @@ apt update && apt upgrade -y
 log "Installing required packages..."
 apt install -y \
     docker.io \
-    docker-compose \
+    docker-compose-v2 \
     git \
     curl \
     wget \
@@ -85,7 +101,11 @@ if [ -f "$INSTALL_DIR/scripts/setup-nvme-storage.sh" ]; then
         # Explicitly chosen folder: no prompt, same validation as --folder.
         "$INSTALL_DIR/scripts/setup-nvme-storage.sh" --folder "$SERVICEPI_STORAGE_FOLDER" --yes
     else
-        "$INSTALL_DIR/scripts/setup-nvme-storage.sh"
+        if [ "$ASSUME_YES" = 1 ]; then
+            "$INSTALL_DIR/scripts/setup-nvme-storage.sh" --yes
+        else
+            "$INSTALL_DIR/scripts/setup-nvme-storage.sh"
+        fi
     fi
 else
     warning "NVMe setup script not found, skipping NVMe storage setup"
@@ -147,12 +167,12 @@ EOF
 # half-installed stack. Enable both only after a successful deploy.
 systemctl daemon-reload
 
-# Host metrics collector (opt-in, interactive only; see install-metrics.sh)
-if [ -f "$INSTALL_DIR/scripts/install-metrics.sh" ]; then
+# Host metrics collector (opt-in: --metrics / SERVICEPI_METRICS=1)
+if [ "$INSTALL_METRICS" = 1 ] && [ -f "$INSTALL_DIR/scripts/install-metrics.sh" ]; then
     chmod +x "$INSTALL_DIR/scripts/install-metrics.sh"
-    if ! "$INSTALL_DIR/scripts/install-metrics.sh" "$INSTALL_DIR"; then
-        warning "Host metrics collector install failed; dashboard will show HTTP status only. Re-run: sudo $INSTALL_DIR/scripts/install-metrics.sh --yes"
-    fi
+    "$INSTALL_DIR/scripts/install-metrics.sh" --yes "$INSTALL_DIR" || warning "Host metrics collector install failed; dashboard will show HTTP status only. Re-run: sudo $INSTALL_DIR/scripts/install-metrics.sh --yes"
+else
+    log "Skipping host metrics collector (opt-in: --metrics)"
 fi
 
 # Configure firewall
@@ -174,6 +194,14 @@ ufw allow 8081/tcp  # HTTP for WordPress
 ufw allow 8888/tcp  # HTTP for SearXNG
 ufw --force enable
 
+compose_files() {
+    if [ -f "$INSTALL_DIR/docker-compose.pihole-dns.yml" ]; then
+        echo "--env-file .env -f docker-compose.yml -f docker-compose.pihole-dns.yml"
+    else
+        echo "--env-file .env -f docker-compose.yml"
+    fi
+}
+
 # Initial deployment
 # Prefer docker compose (v2); fall back to the legacy binary.
 if docker compose version >/dev/null 2>&1; then
@@ -185,22 +213,31 @@ log "Starting initial deployment..."
 cd "$INSTALL_DIR"
 # Validate interpolation first: a bad/missing required variable must fail
 # here, before pull/up, not mid-deploy.
-if ! "${COMPOSE_CMD[@]}" --env-file .env config -q; then
+    # shellcheck disable=SC2046 # compose_files() output is flags, intentionally split
+if ! "${COMPOSE_CMD[@]}" $(compose_files) config -q; then
     error "docker compose config validation failed. Check required values in $INSTALL_DIR/.env (see .env.example)."
 fi
-"${COMPOSE_CMD[@]}" --env-file .env pull
-"${COMPOSE_CMD[@]}" --env-file .env up -d
+    # shellcheck disable=SC2046 # compose_files() output is flags, intentionally split
+"${COMPOSE_CMD[@]}" $(compose_files) pull
+    # shellcheck disable=SC2046 # compose_files() output is flags, intentionally split
+"${COMPOSE_CMD[@]}" $(compose_files) up -d
 
 # Wait for services to start
 sleep 10
 
 # Check status
 log "Checking service status..."
-"${COMPOSE_CMD[@]}" --env-file .env ps
+    # shellcheck disable=SC2046 # compose_files() output is flags, intentionally split
+"${COMPOSE_CMD[@]}" $(compose_files) ps
 
 # First deploy succeeded -- now enable the daily update service/timer.
 systemctl enable servicepi-update.service
 systemctl enable servicepi-update.timer
+
+if [ "$ENABLE_DNS" = 1 ]; then
+    log "Enabling Pi-hole DNS..."
+    "$INSTALL_DIR/scripts/enable-pihole-dns.sh" || warning "Pi-hole DNS not enabled; re-run: sudo $INSTALL_DIR/scripts/servicepi.sh enable-dns"
+fi
 
 TAILSCALE_AVAILABLE=false
 if command -v tailscale &>/dev/null; then
@@ -233,7 +270,7 @@ echo "  1. Access the web dashboard to verify installation"
 echo "  2. Configure Portainer (first-time setup)"
 echo "  3. Configure Pi-hole admin (password generated into $INSTALL_DIR/.env -- check PIHOLE_PASSWORD there; never printed)"
 echo "  4. Complete WordPress setup at http://$(hostname -I | awk '{print $1}'):8081"
-echo "  5. Enable Pi-hole DNS: sudo $INSTALL_DIR/scripts/enable-pihole-dns.sh (publishes :53 via docker-compose.pihole-dns.yml)"
+echo "  5. Enable Pi-hole DNS: sudo $INSTALL_DIR/scripts/servicepi.sh enable-dns (publishes :53 via docker-compose.pihole-dns.yml)"
 echo "  6. Generated secrets (Pi-hole password, ADMIN_TOKEN, WordPress DB passwords) are in $INSTALL_DIR/.env (mode 600) -- read them there, never from logs"
 echo "  7. Set your device's DNS to $(hostname -I | awk '{print $1}') to use Pi-hole ad blocking"
 echo "  8. Update configs/pihole/custom.list with your Pi's IP for .local domain resolution"
@@ -248,7 +285,7 @@ else
 fi
 echo ""
 echo "🔧 Useful commands:"
-echo "  - Manual update: sudo $INSTALL_DIR/scripts/update-pi.sh"
+echo "  - Manual update: sudo $INSTALL_DIR/scripts/servicepi.sh update"
 echo "  - View logs: docker-compose -f $INSTALL_DIR/docker-compose.yml logs"
 echo "  - Restart services: docker-compose -f $INSTALL_DIR/docker-compose.yml restart"
 echo "  - NVMe setup: sudo $INSTALL_DIR/scripts/setup-nvme-storage.sh"

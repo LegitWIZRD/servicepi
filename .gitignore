@@ -3,6 +3,8 @@
 docker-compose.override.yml
 *.log
 
+configs/nginx/proxy/00-https.conf
+
 # Tailscale certificates (provisioned at runtime, never commit)
 configs/nginx/certs/*.crt
 configs/nginx/certs/*.key
