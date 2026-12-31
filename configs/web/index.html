@@ -94,7 +94,7 @@ function memMb(text) {
   return m[2].toLowerCase().startsWith('g') ? Math.round(v * 1024) : Math.round(v);
 }
 function statusClass(s) { return s === 'running' ? '' : s === 'degraded' ? 'warn' : 'bad'; }
-function launchUrl(s) { return s.port === 'internal' ? null : 'http://' + location.hostname + ':' + s.port + (s.path || '/'); }
+function launchUrl(s) { return s.port === 'internal' ? null : location.protocol + '//' + location.hostname + ':' + s.port + (s.path || '/'); }
 function sparkSVG(id) {
   const h = HISTORY[id] || [];
   if (h.length < 2) return '';
