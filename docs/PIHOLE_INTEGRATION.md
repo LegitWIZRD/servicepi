@@ -17,7 +17,7 @@ Added Pi-hole service with:
   - Mounted blocklists from `configs/pihole/adlists.list`
   - Mounted custom DNS from `configs/pihole/custom.list`
 - **Environment Variables**:
-  - Default password: `servicepi` (can be overridden with `PIHOLE_PASSWORD`)
+  - Web password: generated into `.env` as `PIHOLE_PASSWORD` and applied via `FTLCONF_webserver_api_password` (Pi-hole v6); reset with `pihole setpassword`
   - Upstream DNS: Cloudflare (1.1.1.1 and 1.0.0.1)
   - Timezone: America/New_York
 
@@ -185,7 +185,7 @@ docker exec servicepi-pihole pihole status
 
 ### Change Admin Password
 ```bash
-docker exec -it servicepi-pihole pihole -a -p
+docker exec -it servicepi-pihole pihole setpassword
 ```
 
 ## Compatibility

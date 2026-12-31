@@ -67,7 +67,7 @@ const SERVICES = [
   {id: 'nginx', name: 'Reverse proxy', icon: '◎', port: 80, container: 'servicepi-proxy'},
   {id: 'portainer', name: 'Portainer', icon: '▣', port: 9000, container: 'servicepi-portainer'},
   {id: 'iot-api', name: 'IoT API', icon: '⌁', port: 8080, container: 'servicepi-iot'},
-  {id: 'pihole', name: 'Pi-hole', icon: '⛨', port: 8053, container: 'servicepi-pihole'},
+  {id: 'pihole', name: 'Pi-hole', icon: '⛨', port: 8053, path: '/admin', container: 'servicepi-pihole'},
   {id: 'n8n', name: 'n8n', icon: '⚙', port: 5678, container: 'servicepi-n8n'},
   {id: 'wordpress', name: 'WordPress', icon: '✎', port: 8081, container: 'servicepi-wordpress'},
   {id: 'openwebui', name: 'OpenWebUI', icon: '◈', port: 3000, container: 'servicepi-openwebui'},
@@ -94,7 +94,7 @@ function memMb(text) {
   return m[2].toLowerCase().startsWith('g') ? Math.round(v * 1024) : Math.round(v);
 }
 function statusClass(s) { return s === 'running' ? '' : s === 'degraded' ? 'warn' : 'bad'; }
-function launchUrl(s) { return s.port === 'internal' ? null : 'http://' + location.hostname + ':' + s.port; }
+function launchUrl(s) { return s.port === 'internal' ? null : 'http://' + location.hostname + ':' + s.port + (s.path || '/'); }
 function sparkSVG(id) {
   const h = HISTORY[id] || [];
   if (h.length < 2) return '';

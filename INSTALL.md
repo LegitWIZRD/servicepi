@@ -115,7 +115,7 @@ Once you've verified the script is safe:
 
 ```bash
 # Run the installation script
-sudo ./scripts/install.sh
+sudo ./scripts/servicepi.sh install
 ```
 
 The installation script will:
@@ -199,7 +199,7 @@ The Pi-hole password was generated into `/opt/servicepi/.env` during install (se
 
 ```bash
 # Change it on the Pi-hole container
-docker exec -it servicepi-pihole pihole -a -p
+docker exec -it servicepi-pihole pihole setpassword
 ```
 #### Portainer
 

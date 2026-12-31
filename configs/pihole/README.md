@@ -68,12 +68,12 @@ Add custom local DNS entries to `custom.list`:
 
 Access the Pi-hole admin interface at:
 - **URL**: `http://your-pi-ip:8053/admin`
-- **Default Password**: Set via `WEBPASSWORD` environment variable in `.env` file
+- **Web Password**: `PIHOLE_PASSWORD` in `.env`, applied via `FTLCONF_webserver_api_password` (Pi-hole v6)
 
 To change the password:
 
 ```bash
-docker exec -it servicepi-pihole pihole -a -p
+docker exec -it servicepi-pihole pihole setpassword
 ```
 
 ## Notes

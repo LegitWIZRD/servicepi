@@ -97,7 +97,7 @@ jobs:
         fi
         
         # Validate shell scripts
-        find scripts/ -name "*.sh" -exec shellcheck {} \;
+        shellcheck scripts/*.sh
         
     - name: Test IoT API status and update auth
       run: |
@@ -256,13 +256,12 @@ jobs:
         echo ""
         echo "=== Waiting for Services to Start ==="
         
-        wait_for_service "nginx-proxy" "docker exec servicepi-proxy nginx -t" 60 2 || true
-        wait_for_service "web-backend" "docker exec servicepi-web-backend nginx -t" 30 2 || true
-        wait_for_service "iot-service" "docker logs servicepi-iot 2>&1 | grep -q 'Starting.*API'" 90 3 || true
-        wait_for_service "portainer" "docker logs servicepi-portainer 2>&1 | grep -q 'Portainer started'" 120 3 || true
-        wait_for_service "pihole" "docker logs servicepi-pihole 2>&1 | grep -q 'FTL started'" 120 3 || true
-        wait_for_service "n8n" "docker logs servicepi-n8n 2>&1 | grep -q 'Editor is now accessible'" 120 3 || true
-        
+        wait_for_service "nginx-proxy" "docker exec servicepi-proxy nginx -t" 60 2
+        wait_for_service "web-backend" "docker exec servicepi-web-backend nginx -t" 30 2
+        wait_for_service "iot-service" "docker logs servicepi-iot 2>&1 | grep -q Starting.*API" 90 3
+        wait_for_service "portainer" "docker logs servicepi-portainer 2>&1 | grep -q Portainer started" 120 3
+        wait_for_service "pihole" "docker logs servicepi-pihole 2>&1 | grep -q FTL started" 120 3
+        wait_for_service "n8n" "docker logs servicepi-n8n 2>&1 | grep -q Editor is now accessible" 120 3
         # Additional stabilization time
         echo ""
         echo "Allowing services to stabilize..."
@@ -381,14 +380,10 @@ jobs:
           exit 1
         fi
         
-        # Test Pi-hole DNS functionality
-        echo ""
-        echo "=== Testing Pi-hole DNS ==="
-        # Note: DNS ports (53) are commented out by default to avoid conflicts
-        # DNS functionality is tested through the admin interface instead
-        echo "⊘ SKIP DNS resolution test (port 53 not exposed by default)"
-        echo "  DNS ports can be enabled by uncommenting them in docker-compose.yml"
-        
+        # Test Pi-hole DNS override wiring (merged config must publish :53)
+        docker-compose -f docker-compose.yml -f docker-compose.pihole-dns.yml config --format json | grep -q "published": "53" || { echo DNS override missing published 53; exit 1; }
+        docker-compose -f docker-compose.yml -f docker-compose.pihole-dns.yml config --format json | grep -q tcp || { echo DNS override missing tcp; exit 1; }
+
         # Test proxy header forwarding
         echo ""
         echo "=== Testing Proxy Header Forwarding ==="

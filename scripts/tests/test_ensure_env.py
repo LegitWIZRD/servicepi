@@ -115,6 +115,9 @@ def test_update_provisions_and_validates_before_down():
     assert text.index('config -q') < text.index(') down')
     assert 'stash_ref_before' in text, 'failed pulls must restore the stash (incl. .env)'
 
-def test_agent_install_provisions_env_before_starting_stack():
-    text = (REPO / 'scripts/agent-install.sh').read_text()
-    assert text.index('ensure-env.sh') < text.index('Starting the stack')
+def test_install_provisions_env_before_deploy():
+    text = (REPO / 'scripts/install.sh').read_text()
+    assert text.index('ensure-env.sh') < text.index('Initial deployment')
+    shim = (REPO / 'scripts/agent-install.sh').read_text()
+    assert 'install.sh' in shim
+

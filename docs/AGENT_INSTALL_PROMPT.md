@@ -17,7 +17,7 @@ Rules:
   and install directory (default /opt/servicepi). Accept my answers or defaults.
 - Generate ALL passwords and secret keys yourself with openssl/secrets (never use
   the CHANGEME defaults, never print or ask me to paste a secret).
-- Clone the repo, run scripts/agent-install.sh (sudo), then verify: docker compose
+- Clone the repo, run scripts/servicepi.sh install --yes (sudo), then verify: docker compose
   ps shows the stack, and http://127.0.0.1/health returns healthy.
 - Do NOT edit docker-compose.yml by hand for routine settings. After install,
   open the Settings page at http://<pi-ip>/settings.html and apply any remaining
@@ -37,7 +37,7 @@ Rules:
 ```bash
 # On the Pi (needs sudo, git, curl):
 git clone https://github.com/LegitWIZRD/servicepi.git /opt/servicepi
-sudo /opt/servicepi/scripts/agent-install.sh
+sudo /opt/servicepi/scripts/servicepi.sh install --yes
 ```
 
 Then open `http://<pi-ip>/settings.html`. Full manual setup is in `INSTALL.md`.
