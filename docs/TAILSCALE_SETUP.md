@@ -50,7 +50,7 @@ All services are immediately accessible via HTTP over the encrypted Tailscale Wi
 | Web Dashboard | `http://servicepi.tailnet-name.ts.net/` |
 | Portainer | `http://servicepi.tailnet-name.ts.net:9000/` |
 | IoT API | `http://servicepi.tailnet-name.ts.net:8080/` |
-| Pi-hole Admin | `http://servicepi.tailnet-name.ts.net:8053/admin` |
+| Pi-hole Admin | `http://servicepi.tailnet-name.ts.net:8053/` |
 | N8N | `http://servicepi.tailnet-name.ts.net:5678/` |
 | WordPress | `http://servicepi.tailnet-name.ts.net:8081/` |
 | OpenWebUI | `http://servicepi.tailnet-name.ts.net:3000/` |
@@ -60,9 +60,9 @@ Replace `tailnet-name` with your actual Tailscale tailnet name (shown in the Tai
 
 > **Use the MagicDNS hostname, not the raw IP.** Tailscale assigns each device a stable IP in the `100.x.x.x` range, but TLS certificates are only issued for the MagicDNS hostname (`hostname.ts.net`). If you access via `https://100.x.x.x/` the browser will show a certificate error for every service port opened in a new tab. Always use the `.ts.net` hostname for HTTPS access.
 
-### 3. Enable HTTPS for the Dashboard (Optional)
+### 3. Enable HTTPS for All Services (Optional)
 
-For browser-trusted `https://` access to the dashboard (and `/api/`), run the certificate setup script. Service ports stay plain HTTP - they are encrypted by WireGuard on the tailnet, and an SSL listener on a shared service port breaks plain HTTP with 400 errors:
+For browser-trusted `https://` access to **all** services, run the certificate setup script:
 
 ```bash
 sudo bash /opt/servicepi/scripts/setup-tailscale-certs.sh
@@ -74,11 +74,18 @@ After a successful run, every service is accessible over HTTPS using the Tailsca
 |---|---|
 | Web Dashboard | `https://servicepi.tailnet-name.ts.net/` |
 | IoT API | `https://servicepi.tailnet-name.ts.net/api/` |
+| Portainer | `https://servicepi.tailnet-name.ts.net:9000/` |
+| IoT API (direct) | `https://servicepi.tailnet-name.ts.net:8080/` |
+| Pi-hole Admin | `https://servicepi.tailnet-name.ts.net:8053/` |
+| N8N | `https://servicepi.tailnet-name.ts.net:5678/` |
+| WordPress | `https://servicepi.tailnet-name.ts.net:8081/` |
+| OpenWebUI | `https://servicepi.tailnet-name.ts.net:3000/` |
+| SearXNG | `https://servicepi.tailnet-name.ts.net:8888/` |
 
 The script:
 1. Requests a TLS certificate from Tailscale's certificate authority.
 2. Saves the certificate and key to `configs/nginx/certs/`.
-3. Activates the HTTPS nginx configuration (`00-https.conf`) - a single `listen 443 ssl` block for the dashboard. Service ports are untouched.
+3. Activates the HTTPS nginx configuration (`00-https.conf`) which adds SSL listeners on all service ports.
 4. Reloads nginx.
 
 The web dashboard automatically detects when it is served over HTTPS and updates all service links to use `https://`, so you will never be redirected back to HTTP when clicking through from the dashboard.
@@ -205,9 +212,9 @@ sudo bash /opt/servicepi/scripts/setup-tailscale-certs.sh
    docker logs servicepi-proxy
    ```
 
-### HTTPS not working on port 443
+### Service HTTPS not working on a specific port
 
-Only port 443 has an HTTPS block. If the dashboard is not responding over HTTPS, check:
+Each service port (9000, 8080, etc.) has its own HTTPS server block in `00-https.conf`. If one service is not responding over HTTPS, check:
 
 1. The port is open in UFW: `sudo ufw status`
 2. nginx is listening on that port: `docker exec servicepi-proxy nginx -t`

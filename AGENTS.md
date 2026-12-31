@@ -16,7 +16,7 @@ Raspberry Pi Docker stack (nginx proxy, Pi-hole, Portainer, n8n, WordPress, Open
 
 - Pi-hole DNS `:53` is published only via `docker-compose.pihole-dns.yml` (tracked override). Never hand-edit ports into `docker-compose.yml`; `update-pi.sh` applies the override automatically.
 - Host DNS (systemd-resolved / NetworkManager / `/etc/resolv.conf`) is out of scope. Scripts must not disable it.
-- HTTPS is port 443 only (`configs/nginx/proxy/https.conf.template` -> generated `00-https.conf`). Service ports stay plain HTTP: nginx treats any port with an `ssl` listen as an SSL socket, so per-service SSL breaks HTTP with 400s.
+- HTTPS is per-service: `configs/nginx/proxy/https.conf.template` -> generated `00-https.conf` adds `ssl` listens on every service port. After cert setup, access services over `https://` (plain HTTP on those ports returns 400 by design).
 - Pi-hole web password comes from `FTLCONF_webserver_api_password` (v6). `WEBPASSWORD` is ignored.
 - Top-level `scripts/*.sh` and `scripts/*.py` must be `100755` in git.
 

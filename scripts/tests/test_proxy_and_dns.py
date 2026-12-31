@@ -20,18 +20,12 @@ def listen_directives(text):
     return out
 
 
-def test_https_template_only_listens_on_443():
-    text = (ROOT / 'configs/nginx/proxy/https.conf.template').read_text()
-    listens = listen_directives(text)
-    assert listens, 'https template has no listeners'
-    assert all(port == '443' for port, _ in listens), listens
-    assert all(ssl for _, ssl in listens), '443 must be ssl'
-
-
-def test_default_conf_is_plain_http_and_disjoint_from_https():
+def test_https_template_covers_all_service_ports_with_ssl():
     default_ports = {p for p, ssl in listen_directives((ROOT / 'configs/nginx/proxy/default.conf').read_text()) if not ssl}
-    https_ports = {p for p, _ in listen_directives((ROOT / 'configs/nginx/proxy/https.conf.template').read_text())}
-    assert not (default_ports & https_ports), (default_ports & https_ports)
+    https = listen_directives((ROOT / 'configs/nginx/proxy/https.conf.template').read_text())
+    https_ports = {p for p, _ in https}
+    assert all(ssl for _, ssl in https), 'every HTTPS template listen must be ssl'
+    assert default_ports - {'80'} <= https_ports, (default_ports - https_ports)
 
 
 def test_pihole_proxy_redirects_root_to_admin():

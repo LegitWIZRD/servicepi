@@ -32,7 +32,7 @@ ServicePi is a Raspberry Pi 5 Docker container management system with automated 
 - Use color-coded output (RED, GREEN, YELLOW, NC)
 - Validate prerequisites (root access, dependencies)
 - Create backups before making changes
-- Single entry point is `scripts/servicepi.sh` (install/update/uninstall); install.sh and update-pi.sh are its implementations. Follow their patterns. HTTPS is port 443 only; service ports stay HTTP.
+- Single entry point is `scripts/servicepi.sh` (install/update/uninstall); install.sh and update-pi.sh are its implementations. Follow their patterns. HTTPS is per-service via `https.conf.template`.
 
 ### Python (Flask API)
 - Use Python 3 with type hints where appropriate

@@ -129,7 +129,8 @@ success "Certificates saved to ${CERTS_DIR}/"
 
 # Activate the HTTPS nginx config by copying the template
 TEMPLATE="$PROXY_DIR/https.conf.template"
-# 443-only SSL: no port is shared with default.conf, so both files load safely.
+# Keep the HTTPS file name lexicographically before default.conf so SSL listeners
+# win for shared ports (9000, 8080, etc.) when both files are loaded by nginx.
 HTTPS_CONF="$PROXY_DIR/00-https.conf"
 
 if [ ! -f "$TEMPLATE" ]; then
@@ -170,7 +171,13 @@ success "Tailscale HTTPS setup complete!"
 echo ""
 echo "  Web dashboard (local HTTP)      : http://$(hostname -I | awk '{print $1}')/"
 echo "  Web dashboard (Tailscale HTTPS) : https://${DOMAIN}/"
-echo "  All other services stay HTTP on their ports (:9000, :8053/admin, :8080, :5678, :8081, :3000, :8888)."
+echo "  Portainer     (Tailscale HTTPS) : https://${DOMAIN}:9000/"
+echo "  IoT API       (Tailscale HTTPS) : https://${DOMAIN}:8080/"
+echo "  Pi-hole Admin (Tailscale HTTPS) : https://${DOMAIN}:8053/"
+echo "  N8N           (Tailscale HTTPS) : https://${DOMAIN}:5678/"
+echo "  WordPress     (Tailscale HTTPS) : https://${DOMAIN}:8081/"
+echo "  OpenWebUI     (Tailscale HTTPS) : https://${DOMAIN}:3000/"
+echo "  SearXNG       (Tailscale HTTPS) : https://${DOMAIN}:8888/"
 echo ""
 echo "Notes:"
 echo "  - Certificate auto-renewal: re-run this script before the cert expires (90 days)."
