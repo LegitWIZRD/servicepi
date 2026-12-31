@@ -15,9 +15,9 @@ else
 fi
 
 # Fail loudly if something else already owns :53 (e.g. dnsmasq, unbound).
-# 127.0.0.53 (systemd-resolved stub) is fine.
+# Loopback stubs (127.0.0.53 / 127.0.0.54 systemd-resolved) are fine.
 if command -v ss >/dev/null 2>&1; then
-    if ss -tulpn 2>/dev/null | grep -E ':(53) ' | grep -v '127.0.0.53' | grep -qv 'servicepi-pihole'; then
+    if ss -tulpn 2>/dev/null | grep -E ':(53) ' | grep -vE '127\.0\.0\.(53|54)(%|:)' | grep -qv 'servicepi-pihole'; then
         echo 'ERROR: port 53 is already bound by another process:' >&2
         ss -tulpn 2>/dev/null | grep -E ':(53) ' >&2 || true
         echo 'Free port 53 first and re-run.' >&2
