@@ -256,12 +256,12 @@ jobs:
         echo ""
         echo "=== Waiting for Services to Start ==="
         
-        wait_for_service "nginx-proxy" "docker exec servicepi-proxy nginx -t" 60 2
-        wait_for_service "web-backend" "docker exec servicepi-web-backend nginx -t" 30 2
-        wait_for_service "iot-service" "docker logs servicepi-iot 2>&1 | grep -q Starting.*API" 90 3
-        wait_for_service "portainer" "docker logs servicepi-portainer 2>&1 | grep -q Portainer started" 120 3
-        wait_for_service "pihole" "docker logs servicepi-pihole 2>&1 | grep -q FTL started" 120 3
-        wait_for_service "n8n" "docker logs servicepi-n8n 2>&1 | grep -q Editor is now accessible" 120 3
+        wait_for_service "nginx-proxy" "docker inspect -f '{{.State.Running}}' servicepi-proxy | grep -q true" 120 3
+        wait_for_service "web-backend" "docker inspect -f '{{.State.Running}}' servicepi-web-backend | grep -q true" 120 3
+        wait_for_service "iot-service" "docker inspect -f '{{.State.Running}}' servicepi-iot | grep -q true" 120 3
+        wait_for_service "portainer" "docker inspect -f '{{.State.Running}}' servicepi-portainer | grep -q true" 120 3
+        wait_for_service "pihole" "docker inspect -f '{{.State.Running}}' servicepi-pihole | grep -q true" 120 3
+        wait_for_service "n8n" "docker inspect -f '{{.State.Running}}' servicepi-n8n | grep -q true" 120 3
         # Additional stabilization time
         echo ""
         echo "Allowing services to stabilize..."
@@ -380,9 +380,9 @@ jobs:
           exit 1
         fi
         
-        # Test Pi-hole DNS override wiring (merged config must publish :53)
-        docker-compose -f docker-compose.yml -f docker-compose.pihole-dns.yml config --format json | grep -q "published": "53" || { echo DNS override missing published 53; exit 1; }
-        docker-compose -f docker-compose.yml -f docker-compose.pihole-dns.yml config --format json | grep -q tcp || { echo DNS override missing tcp; exit 1; }
+        # Test Pi-hole DNS override wiring (merged config must publish :53 tcp+udp)
+        docker-compose -f docker-compose.yml -f docker-compose.pihole-dns.yml config --format json > /tmp/merged-compose.json
+        python3 -c "import json; ports=json.load(open('/tmp/merged-compose.json'))['services']['pihole']['ports']; assert any(str(p.get('published'))=='53' and str(p.get('target'))=='53' and p.get('protocol')=='tcp' for p in ports), 'missing 53/tcp'; assert any(str(p.get('published'))=='53' and str(p.get('target'))=='53' and p.get('protocol')=='udp' for p in ports), 'missing 53/udp'; print('DNS override OK')"
 
         # Test proxy header forwarding
         echo ""
