@@ -342,7 +342,11 @@ def get_services_status():
             resp = _status_session.get(
                 service['url'],
                 timeout=service['timeout'],
-                allow_redirects=True
+                # Do not follow redirects: this is a liveness probe, and
+                # WordPress 301-redirects plain-HTTP probes to its HTTPS
+                # site URL after install, which is unresolvable from
+                # inside the Docker network and would read as 'down'.
+                allow_redirects=False
             )
             status = 'running' if resp.status_code < 500 else 'degraded'  # any response means container is up
             return service['id'], {
