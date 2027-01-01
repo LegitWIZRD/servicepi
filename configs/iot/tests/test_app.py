@@ -28,12 +28,17 @@ class FakeSession:
     def __init__(self, behaviour):
         self.behaviour = behaviour
         self.calls = []
+        self.redirect_flags = []
     def get(self, url, timeout=None, allow_redirects=True):
         self.calls.append(url)
+        self.redirect_flags.append(allow_redirects)
         if self.behaviour == 'conn':
             raise requests.exceptions.ConnectionError('refused')
         if self.behaviour == 'timeout':
             raise requests.exceptions.Timeout('slow')
+        if self.behaviour == 'redirect':
+            # WordPress 301s plain-HTTP probes to its HTTPS site URL.
+            return FakeResp(301)
         return FakeResp(200)
 
 
@@ -70,6 +75,15 @@ def test_status_down_and_timeout(fake_session_factory):
     fake_session_factory('timeout')
     body = mod.app.test_client().get('/api/services/status').json
     assert all(v['status'] == 'timeout' for v in body['services'].values())
+
+
+def test_status_redirect_counts_as_running_and_redirects_not_followed(fake_session_factory):
+    session = fake_session_factory('redirect')
+    mod = load_app(API_PORT='18080')
+    body = mod.app.test_client().get('/api/services/status').json
+    assert all(v['status'] == 'running' for v in body['services'].values())
+    assert session.redirect_flags, 'expected at least one probe call'
+    assert all(flag is False for flag in session.redirect_flags)
 
 
 def test_update_requires_token_when_configured():
